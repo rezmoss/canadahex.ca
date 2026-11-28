@@ -1,0 +1,19 @@
+<!doctype html><meta charset="utf-8"><title>wildlife motifs</title>
+<body style="margin:0;background:#4f7a46"><canvas id="c" width="1500" height="1100"></canvas>
+<script type="module">
+import { quadFor, drawQuad, drawBird, birdStyle, roll, whale, leap, bob } from "../js/ext/wildlife/draw.js";
+const ctx = document.getElementById("c").getContext("2d");
+const land = ["moose","white_tailed_deer","mule_deer","elk","caribou","bison","black_bear","grizzly","polar_bear","wolf","coyote","red_fox","arctic_fox","beaver","mountain_goat","bighorn","muskox","lynx","raccoon"];
+const motif = {moose:"moose",white_tailed_deer:"deer",mule_deer:"deer",elk:"elk",caribou:"caribou",bison:"bison",black_bear:"bear",grizzly:"bear",polar_bear:"bear",wolf:"canid",coyote:"canid",red_fox:"fox",arctic_fox:"fox",beaver:"beaver",mountain_goat:"goat",bighorn:"sheep",muskox:"muskox",lynx:"lynx",raccoon:"raccoon"};
+const k = 4;
+land.forEach((key, i) => {
+  const x = 120 + (i % 5) * 280, y = 150 + Math.floor(i / 5) * 190;
+  ctx.save(); ctx.translate(x, y); drawQuad(ctx, quadFor({ key, motif: motif[key] }), k, 0.8, "full"); ctx.restore();
+  ctx.fillStyle = "#fff"; ctx.font = "13px sans-serif"; ctx.fillText(key, x - 40, y + 22);
+});
+ctx.fillStyle = "#2f5f86"; ctx.fillRect(0, 880, 1500, 220);
+const birds = ["canada_goose","snow_goose","bald_eagle","sandhill_crane","snowy_owl","great_blue_heron","gannet","puffin","loon"];
+birds.forEach((key, i) => { ctx.save(); ctx.translate(90 + i * 160, 930); drawBird(ctx, birdStyle({ key }), 3.5, 0.5, true); ctx.restore(); ctx.fillStyle="#fff"; ctx.fillText(key, 50 + i * 160, 985); });
+const M = [["orca", (c)=>roll(c,3,0.5,{len:13,color:"#14161a",fin:6,patch:true})],["humpback",(c)=>whale(c,3,0.86,{len:18,color:"#2e3640",flukes:true,white:true})],["right",(c)=>whale(c,3,0.15,{blow:"v"})],["fin",(c)=>whale(c,3,0.6,{len:22,color:"#4a525a",fin:2})],["beluga",(c)=>roll(c,3,0.5,{len:9,color:"#eef2f2"})],["narwhal",(c)=>roll(c,3,0.5,{len:11,color:"#8a8f8a",tusk:true})],["dolphin",(c)=>leap(c,3,0.5,{len:7,rise:6,color:"#4f5a64",belly:"#d8dde2"})],["seal",(c)=>bob(c,3,0.5,0,{color:"#6f6a62",w:2.4,h:1.6,head:1.4,whiskers:true})],["walrus",(c)=>bob(c,3,0.5,0,{color:"#9a6e56",w:4,h:2.4,head:2.2,tusks:true})],["otter",(c)=>bob(c,3,0.5,0,{color:"#5a4030",otter:true})],["salmon",(c)=>leap(c,3,0.5,{len:5,rise:5,color:"#b8433a",belly:"#e8d8c8",hump:true})]];
+M.forEach(([n,f],i)=>{ctx.save();ctx.translate(70+i*130,1060);f(ctx);ctx.restore();ctx.fillStyle="#fff";ctx.fillText(n,40+i*130,1090);});
+</script>

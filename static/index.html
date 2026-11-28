@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Canada Hex — Canada as a strategy game</title>
+  <meta name="description" content="The real Canada drawn like a 4X strategy map: hex terrain, cities with yields, lenses and resources, all from Canadian public data.">
+  <meta name="theme-color" content="#131e2a">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <!-- Social cards. Crawlers need absolute URLs: if you host your own copy, change https://canadahex.ca/ to its address
+       (og:url, og:image, twitter:image, canonical). og-image.png is a 1200x630 render of the home view. -->
+  <link rel="canonical" href="https://canadahex.ca/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Canada Hex">
+  <meta property="og:title" content="Canada as a strategy-game map">
+  <meta property="og:description" content="The real Canadian economy drawn like a 4X strategy map: hex terrain, cities with yields, lenses and resources, all from public data (Statistics Canada, Natural Resources Canada, Parks Canada).">
+  <meta property="og:url" content="https://canadahex.ca/">
+  <meta property="og:image" content="https://canadahex.ca/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Hex map of Canada with city banners, in the style of a strategy game">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Canada as a strategy-game map">
+  <meta name="twitter:description" content="The real Canadian economy drawn like a 4X strategy map, from public data.">
+  <meta name="twitter:image" content="https://canadahex.ca/og-image.png">
+  <meta name="twitter:image:alt" content="Hex map of Canada with city banners, in the style of a strategy game">
+  <script>window.__v={"css/advisors.css":"ca332b1ae9","css/cityview.css":"b996a398db","css/style.css":"9fd77a89f1","data/activity.json":"2606439e6a","data/cities.json":"649a929cfd","data/citizens.json":"be3592d56a","data/counties.json":"1f059467c9","data/disasters.json":"55deb79d46","data/districts.json":"e7c527eb7c","data/energy_lines.json":"249e4ee8de","data/i18n/fr.json":"935df12aef","data/indigenous.json":"c09a1c6507","data/infrastructure.json":"be54495879","data/islands.json":"5342732455","data/lenses.json":"01dd295420","data/migration.json":"f2357b4b31","data/military.json":"02758717e8","data/nation.json":"46c4ff4da8","data/resources.json":"60fdc59f78","data/sources.json":"75232d4d42","data/states.json":"2a14583c4a","data/streets.json":"2912ca7e5c","data/trade.json":"c6abe09ad3","data/wildlife.json":"8b5331ebb2","data/wind.json":"1210229706","data/wonders.json":"c455a5fbb9","data/world.json":"1aaecd0a1a"};</script>
+  <script type="importmap">{"imports":{"./js/app/api.js":"./js/app/api.js?v=44aa87daab","./js/app/help.js":"./js/app/help.js?v=bec861c616","./js/app/search.js":"./js/app/search.js?v=e72185e9f3","./js/app/share.js":"./js/app/share.js?v=cb2064897e","./js/app/urlstate.js":"./js/app/urlstate.js?v=25286ab502","./js/camera.js":"./js/camera.js?v=42ff711095","./js/color.js":"./js/color.js?v=1b53461b7c","./js/ext/advisors/core/charts.js":"./js/ext/advisors/core/charts.js?v=2c6632d142","./js/ext/advisors/core/data.js":"./js/ext/advisors/core/data.js?v=6a81f285f2","./js/ext/advisors/core/emblems.js":"./js/ext/advisors/core/emblems.js?v=6e8890cff3","./js/ext/advisors/core/fmt.js":"./js/ext/advisors/core/fmt.js?v=72b53914e1","./js/ext/advisors/core/frame.js":"./js/ext/advisors/core/frame.js?v=2d63d006d9","./js/ext/advisors/core/lenses.js":"./js/ext/advisors/core/lenses.js?v=8d5054ed7b","./js/ext/advisors/core/link.js":"./js/ext/advisors/core/link.js?v=18b4e96404","./js/ext/advisors/core/scatter.js":"./js/ext/advisors/core/scatter.js?v=c5f5dfb26d","./js/ext/advisors/core/table.js":"./js/ext/advisors/core/table.js?v=4d49fe37ec","./js/ext/advisors/core/util.js":"./js/ext/advisors/core/util.js?v=9a3eadd35a","./js/ext/advisors/core/view.js":"./js/ext/advisors/core/view.js?v=8997d2a618","./js/ext/advisors/index.js":"./js/ext/advisors/index.js?v=ae9fb4642c","./js/ext/advisors/views/commerce.js":"./js/ext/advisors/views/commerce.js?v=9b73a9c595","./js/ext/advisors/views/culture.js":"./js/ext/advisors/views/culture.js?v=cd6156e50d","./js/ext/advisors/views/economy.js":"./js/ext/advisors/views/economy.js?v=61b54cb4ef","./js/ext/advisors/views/energy.js":"./js/ext/advisors/views/energy.js?v=b2ab776796","./js/ext/advisors/views/explorer.js":"./js/ext/advisors/views/explorer.js?v=756010fc9d","./js/ext/advisors/views/knowledge.js":"./js/ext/advisors/views/knowledge.js?v=8baab63494","./js/ext/advisors/views/land.js":"./js/ext/advisors/views/land.js?v=07406c5f7e","./js/ext/advisors/views/military.js":"./js/ext/advisors/views/military.js?v=207a911bbd","./js/ext/advisors/views/people.js":"./js/ext/advisors/views/people.js?v=4e915455e1","./js/ext/advisors/views/prosperity.js":"./js/ext/advisors/views/prosperity.js?v=961378bbc1","./js/ext/ambient/index.js":"./js/ext/ambient/index.js?v=0445623533","./js/ext/cityView/bannerFocus.js":"./js/ext/cityView/bannerFocus.js?v=a351af5f91","./js/ext/cityView/charts.js":"./js/ext/cityView/charts.js?v=37ea16293e","./js/ext/cityView/citizens.js":"./js/ext/cityView/citizens.js?v=7f406390d9","./js/ext/cityView/districts.js":"./js/ext/cityView/districts.js?v=1359de412c","./js/ext/cityView/figures.js":"./js/ext/cityView/figures.js?v=6e521c4ea0","./js/ext/cityView/fmt.js":"./js/ext/cityView/fmt.js?v=4bb742c0af","./js/ext/cityView/index.js":"./js/ext/cityView/index.js?v=ff2c370af9","./js/ext/cityView/mapLayer.js":"./js/ext/cityView/mapLayer.js?v=b072970eed","./js/ext/cityView/model.js":"./js/ext/cityView/model.js?v=187c727027","./js/ext/cityView/screen.js":"./js/ext/cityView/screen.js?v=6b50f30cd7","./js/ext/index.js":"./js/ext/index.js?v=202936e96c","./js/ext/islands/index.js":"./js/ext/islands/index.js?v=9616770738","./js/ext/landmarks/data.js":"./js/ext/landmarks/data.js?v=9333b49a55","./js/ext/landmarks/index.js":"./js/ext/landmarks/index.js?v=d8262c80a9","./js/ext/landmarks/motifs.js":"./js/ext/landmarks/motifs.js?v=d2085b6778","./js/ext/layers/energy.js":"./js/ext/layers/energy.js?v=a512f85b0a","./js/ext/layers/index.js":"./js/ext/layers/index.js?v=44a4e75133","./js/ext/layers/indigenous.js":"./js/ext/layers/indigenous.js?v=a96670bd38","./js/ext/layers/layers.js":"./js/ext/layers/layers.js?v=667787d9da","./js/ext/layers/migration.js":"./js/ext/layers/migration.js?v=83f90e8937","./js/ext/layers/model.js":"./js/ext/layers/model.js?v=a40db695a0","./js/ext/layers/tips.js":"./js/ext/layers/tips.js?v=b575cf6b1b","./js/ext/streets/index.js":"./js/ext/streets/index.js?v=dece2df492","./js/ext/wildlife/draw.js":"./js/ext/wildlife/draw.js?v=94747a8f2c","./js/ext/wildlife/index.js":"./js/ext/wildlife/index.js?v=efc2d5bd1a","./js/ext/wildlife/rig.js":"./js/ext/wildlife/rig.js?v=68cf05ba8f","./js/ext/wind/index.js":"./js/ext/wind/index.js?v=dcd84eebd3","./js/format.js":"./js/format.js?v=fb0b89dbb6","./js/hex.js":"./js/hex.js?v=0a7e4af8d3","./js/i18n.js":"./js/i18n.js?v=8428d1ee6a","./js/icons.js":"./js/icons.js?v=1c541912e7","./js/main.js":"./js/main.js?v=8f5422ae50","./js/render/art/city.js":"./js/render/art/city.js?v=6125009465","./js/render/art/improvements.js":"./js/render/art/improvements.js?v=3a4dc5a1d2","./js/render/art/lod.js":"./js/render/art/lod.js?v=662f0ff0ad","./js/render/art/people.js":"./js/render/art/people.js?v=3253ad9cd7","./js/render/art/sites.js":"./js/render/art/sites.js?v=29138f77dd","./js/render/art/sprites.js":"./js/render/art/sprites.js?v=8f89f742d5","./js/render/art/terrain.js":"./js/render/art/terrain.js?v=8266d88e50","./js/render/art/water.js":"./js/render/art/water.js?v=0b6c23970b","./js/render/banners.js":"./js/render/banners.js?v=35aa7d050a","./js/render/map.js":"./js/render/map.js?v=0a612dd3ae","./js/render/overlays.js":"./js/render/overlays.js?v=94f2d5cecc","./js/render/snapshot.js":"./js/render/snapshot.js?v=7160287d01","./js/terrain.js":"./js/terrain.js?v=bcba825159","./js/ui/cityPanel.js":"./js/ui/cityPanel.js?v=f36495fbbd","./js/ui/icon.js":"./js/ui/icon.js?v=782e994954","./js/ui/infoPanel.js":"./js/ui/infoPanel.js?v=a2bfce0856","./js/ui/lenses.js":"./js/ui/lenses.js?v=2d67179f6a","./js/ui/minimap.js":"./js/ui/minimap.js?v=ab940bccb5","./js/ui/pedia.js":"./js/ui/pedia.js?v=7dbb66931c","./js/ui/statePanel.js":"./js/ui/statePanel.js?v=32d52e628f","./js/ui/tooltip.js":"./js/ui/tooltip.js?v=8b4435a92f","./js/ui/topbar.js":"./js/ui/topbar.js?v=9fa002ec9b","./js/ui/yieldReport.js":"./js/ui/yieldReport.js?v=1e11fd743c","./js/world.js":"./js/world.js?v=b7ec0d88a2"}}</script>
+  <link rel="stylesheet" href="css/style.css?v=9fd77a89f1">
+  <script defer data-domain="canadahex.ca" data-api="https://analytics.cloudaid.net/api/event" src="https://analytics.cloudaid.net/js/script.js"></script>
+</head>
+<body>
+  <header id="topbar">
+    <div class="brand" title="Canada"><svg class="brand-flag" viewBox="0 0 9600 4800" aria-hidden="true"><path fill="#d52b1e" d="m0 0h2400l99 99h4602l99-99h2400v4800h-2400l-99-99h-4602l-99 99H0z"/><path fill="#fff" d="m2400 0h4800v4800h-4800zm2490 4430-45-863a95 95 0 0 1 111-98l859 151-116-320a65 65 0 0 1 20-73l941-762-212-99a65 65 0 0 1-34-79l186-572-542 115a65 65 0 0 1-73-38l-105-247-423 454a65 65 0 0 1-111-57l204-1052-327 189a65 65 0 0 1-91-27l-332-652-332 652a65 65 0 0 1-91 27l-327-189 204 1052a65 65 0 0 1-111 57l-423-454-105 247a65 65 0 0 1-73 38l-542-115 186 572a65 65 0 0 1-34 79l-212 99 941 762a65 65 0 0 1 20 73l-116 320 859-151a95 95 0 0 1 111 98l-45 863z"/></svg><span class="brand-text">Canada</span></div>
+    <div id="yields" class="yields" aria-label="National yields"></div>
+    <div class="spacer"></div>
+    <div class="search" role="search">
+      <span class="search-ic" aria-hidden="true"></span>
+      <input id="search-input" type="search" placeholder="Search cities, provinces &amp; territories" autocomplete="off" spellcheck="false"
+        role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-results" aria-label="Search cities, provinces and territories (/ or Ctrl K)">
+      <kbd class="search-kbd" aria-hidden="true">/</kbd>
+    </div>
+    <div id="turn" class="turn"></div>
+    <div class="tb-buttons">
+      <button id="btn-share" class="btn" aria-haspopup="dialog" aria-expanded="false" aria-label="Share this view" title="Share: copy a link or download an image"></button>
+      <button id="btn-help" class="btn btn-icon" aria-label="Keyboard and mouse help" title="Help (?)"></button>
+      <button id="btn-pedia" class="btn" aria-label="Open the Almanac" title="What every number means and where it comes from"></button>
+    </div>
+  </header>
+
+  <canvas id="map" role="img" aria-label="Hex map of Canada"></canvas>
+
+  <div id="tooltip" class="tooltip" hidden></div>
+  <aside id="city-panel" class="panel" hidden role="region" aria-label="Details"></aside>
+
+  <div id="lens-area">
+    <div id="lens-picker" class="panel lens-picker" hidden role="dialog" aria-label="Choose a lens"></div>
+    <div id="legend" class="panel legend" hidden role="group" aria-label="Lens legend"></div>
+    <div id="lens-dock" class="panel lens-dock" role="toolbar" aria-label="Map lenses">
+      <button id="btn-res" class="lens-btn res-toggle" aria-pressed="true" aria-label="Resources on tiles (R)" title="Show or hide resources on tiles (R)" hidden></button>
+      <div id="lens-quick" class="lens-quick"></div>
+      <button id="btn-lenses" class="lens-btn lens-more" aria-haspopup="dialog" aria-expanded="false" aria-controls="lens-picker"></button>
+    </div>
+  </div>
+
+  <div id="minimap-wrap" class="panel"><canvas id="minimap" aria-label="Minimap: click to jump" role="img"></canvas></div>
+  <button id="btn-minimap" class="panel minimap-toggle" aria-pressed="false" aria-controls="minimap-wrap" aria-label="Show the minimap"></button>
+
+  <div id="search-results" class="panel search-results" role="listbox" aria-label="Search results" hidden></div>
+  <div id="share-pop" class="panel share-pop" role="dialog" aria-label="Share" hidden></div>
+  <div id="yield-report" class="panel yield-report" role="dialog" aria-label="National report" tabindex="-1" hidden></div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <div id="announce" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+  <div id="pedia" class="modal" hidden>
+    <div class="modal-card panel" role="dialog" aria-modal="true" aria-label="Almanac">
+      <button class="close icon-btn" data-close aria-label="Close the Almanac">✕</button>
+      <nav id="pedia-nav" aria-label="Almanac pages"></nav>
+      <article id="pedia-body"></article>
+    </div>
+  </div>
+
+  <div id="help" class="modal" hidden>
+    <div class="help-card panel" role="dialog" aria-modal="true" aria-labelledby="help-title"></div>
+  </div>
+
+  <div id="loading">Surveying the land…</div>
+  <script type="module" src="js/main.js?v=8f5422ae50"></script>
+</body>
+</html>

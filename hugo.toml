@@ -1,0 +1,6 @@
+# Canada Hex is a static site served by Hugo: the app (built by `python3 -m pipeline deploy`) lives in static/ and Hugo
+# copies it as is to public/. The home page template only passes static/index.html through.
+baseURL = "https://canadahex.ca/"
+locale = "en-CA"
+title = "Canada Hex"
+disableKinds = ["section", "page", "taxonomy", "term", "RSS", "sitemap", "robotsTXT", "404"]

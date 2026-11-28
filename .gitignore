@@ -1,0 +1,15 @@
+data/raw/
+data/interim/
+.venv/
+__pycache__/
+*.pyc
+*.part
+.DS_Store
+.claude/
+out/
+dist/
+canadahex.zip
+public/
+resources/
+.hugo_build.lock
+.pytest_cache/

@@ -1,0 +1,155 @@
+[
+ {
+  "id": "vancouver_fraser",
+  "name": "Vancouver Fraser Port Authority (Port of Vancouver)",
+  "year": 2025,
+  "tonnes": 170400000,
+  "source": "https://www.portvancouver.com/article/port-vancouver-moves-record-cargo-2025-delivering-more-what-canadians-make-mine-harvest-and",
+  "quote": "The port moved 170.4 million metric tonnes of cargo last year, up nearly eight per cent from the previous record set in 2024.",
+  "note": "VFPA release (Mar 2026) is Cloudflare-blocked to scripts; figure verified in the Inside Logistics report of that release: https://www.insidelogistics.ca/economic-performance/port-of-vancouver-posts-record-cargo-volumes-in-2025/ (quote is Inside Logistics wording)."
+ },
+ {
+  "id": "prince_rupert",
+  "name": "Prince Rupert Port Authority",
+  "year": 2025,
+  "tonnes": 26300000,
+  "source": "https://www.rupertport.com/cargo-volumes-grew-26-3-million-tonnes-2025/",
+  "quote": "The Prince Rupert Port Authority (PRPA) announced today that the Port of Prince Rupert handled 26.3 million tonnes of cargo in 2025, a 14 percent increase over 2024",
+  "note": null
+ },
+ {
+  "id": "nanaimo",
+  "name": "Nanaimo Port Authority",
+  "year": null,
+  "tonnes": null,
+  "source": "https://www.npa.ca/",
+  "quote": null,
+  "note": "No total tonnage found on npa.ca (site blocks scripted access); no annual cargo figure verified. Secondary press only: Times Colonist ~4.1 Mt (2024), AJOT 3.9 Mt (2023). Unverified."
+ },
+ {
+  "id": "port_alberni",
+  "name": "Port Alberni Port Authority",
+  "year": null,
+  "tonnes": null,
+  "source": "https://papa-appa.ca/information/studies-reports/",
+  "quote": null,
+  "note": "PAPA publishes no annual cargo tonnage (reports page lists no annual report/cargo stats; shipping page is a vessel log only)."
+ },
+ {
+  "id": "windsor",
+  "name": "Windsor Port Authority",
+  "year": 2024,
+  "tonnes": 3154000,
+  "source": "https://portwindsor.com/permits-and-notices/",
+  "quote": "Last 10 Years (numbers in thousands) ... 2024 TOTAL TONNAGE 3154",
+  "note": "Latest year published is 2024; no 2025 figure found. Table is in thousands of tonnes."
+ },
+ {
+  "id": "hamilton_oshawa",
+  "name": "HOPA Ports (Hamilton-Oshawa Port Authority)",
+  "year": 2025,
+  "tonnes": 10814699,
+  "source": "https://www.hopaports.ca/hopa-ports-powers-growth-with-expanded-trade-network/",
+  "quote": "HOPA Ports (Hamilton–Oshawa Port Authority) is reporting a successful 2025 navigation season, with 10,814,699 metric tonnes (MT) of cargo handled across its growing Great Lakes Port Network.",
+  "note": "Total equals Hamilton 10,350,606 + Oshawa 464,093; Thorold Hub (116,561 MT) appears not included."
+ },
+ {
+  "id": "toronto",
+  "name": "Toronto Port Authority (formerly PortsToronto) - Port of Toronto",
+  "year": 2025,
+  "tonnes": 2160000,
+  "source": "https://www.torontoportauthority.com/port-of-toronto/about-the-port/",
+  "quote": "In 2025, the Port of Toronto handled more than 2.16 million metric tonnes of cargo, delivered by 167 vessels, marking a 4.5% increase in imports compared with 2024.",
+  "note": "'more than 2.16 million'; 2024 was 2,056,924 t."
+ },
+ {
+  "id": "thunder_bay",
+  "name": "Thunder Bay Port Authority",
+  "year": 2025,
+  "tonnes": 10755979,
+  "source": "https://www.portthunderbay.ca/administration/cargo-statistics/",
+  "quote": "2025 | Grain 8,971,918 | Coal 290,882 | Potash 1,164,987 | Dry Bulk 191,275 | Liquid Bulk 8,263 | General Cargo 50,375 | Total Tonnes 10,755,979 | Total Vessels 488",
+  "note": "Navigation season Mar 21 2025 - Jan 15 2026."
+ },
+ {
+  "id": "montreal",
+  "name": "Montreal Port Authority",
+  "year": 2025,
+  "tonnes": 34300000,
+  "source": "https://www.newswire.ca/news-releases/annual-meeting-of-the-montreal-port-authority-results-from-2025-operations-building-tomorrow-s-economy-812288143.html",
+  "quote": "In 2025, the Port of Montreal handled 34.3 million tonnes of cargo.",
+  "note": "MPA's own release (Apr 23 2026) via CNW; port-montreal.com copy (https://www.port-montreal.com/en/the-port-of-montreal/news/news/press-release/annual-meeting-2026) blocks scripted access."
+ },
+ {
+  "id": "quebec",
+  "name": "Québec Port Authority",
+  "year": 2025,
+  "tonnes": 26800000,
+  "source": "https://www.portquebec.ca/en/press-release/port-of-quebec-reflects-on-2025-and-charts-a-course-for-the-future/",
+  "quote": "In 2025, the Port maintained a sustained level of activity, handling a total of 26.8 million tonnes of cargo, an increase from 2024.",
+  "note": null
+ },
+ {
+  "id": "trois_rivieres",
+  "name": "Trois-Rivières Port Authority",
+  "year": 2025,
+  "tonnes": 2600000,
+  "source": "https://porttr.com/en/port-of-trois-rivieres-releases-its-2025-results/",
+  "quote": "In 2025, the Port of Trois-Rivières handled 2.6 million metric tonnes (MMT) of cargo, supporting both regional and international trade flows.",
+  "note": null
+ },
+ {
+  "id": "saguenay",
+  "name": "Saguenay Port Authority",
+  "year": 2025,
+  "tonnes": 1145816,
+  "source": "https://www.portsaguenay.ca/donnees/protected/rapport/files/202603_PortSag_RapportAnnuel2025_Anglo_VN.pdf",
+  "quote": "In 2025, 96 vessels called at the Port, accounting for a total of 1,145,816 tonnes of various types of cargo, the second-best result in its history.",
+  "note": null
+ },
+ {
+  "id": "sept_iles",
+  "name": "Sept-Îles Port Authority",
+  "year": 2025,
+  "tonnes": 40080194,
+  "source": "https://portsi.com/un-tonnage-record-de-plus-de-40-millions-de-tonnes-pour-le-port-de-sept-iles-en-2025/",
+  "quote": "Avec un volume total de 40 080 194 tonnes, comparativement à 38 510 806 tonnes en 2024, le Port établit un nouveau sommet et confirme la robustesse de ses opérations.",
+  "note": null
+ },
+ {
+  "id": "saint_john",
+  "name": "Port Saint John",
+  "year": 2025,
+  "tonnes": null,
+  "source": "https://www.sjport.com/news/psj-releases-2025-annual-report",
+  "quote": "In 2025, the Port handled 239,364 TEUs of container cargo, a 29.4% increase over 2024, alongside 25.4 million metric tonnes of liquid bulk, 1.3 million metric tonnes of dry bulk",
+  "note": "No single total tonnage published (also not in the 2025 Annual Report PDF https://www.sjport.com/s/PSJ_2025_Annual-Report_EN.pdf). Bulk alone = 26.7 Mt; container tonnage not given, so total left null."
+ },
+ {
+  "id": "halifax",
+  "name": "Halifax Port Authority",
+  "year": 2025,
+  "tonnes": 8600000,
+  "source": "https://www.porthalifax.ca/resilient-and-stable-port-of-halifax-cargo-results-for-2025/",
+  "quote": "Total cargo tonnage 8.6 million MT.",
+  "note": "HPA release is Cloudflare-blocked to scripts; figure verified in Maritime Magazine's report of the release (https://maritimemag.com/en/port-of-halifax-reports-total-cargo-decline-in-2025/): 'Total throughput amounted to 8.6 million metric tons versus 9.6 million tons in 2024.' Containers 502,000 TEU."
+ },
+ {
+  "id": "st_johns",
+  "name": "St. John's Port Authority",
+  "year": 2025,
+  "tonnes": 1639991,
+  "source": "https://sjpa-apsj.com/about-the-port/",
+  "quote": "PORT OF ST. JOHN'S CARGO AND VESSEL ARRIVAL STATISTICS 2025 ... Total 1,639,991 1,620,233 +1.2%",
+  "note": null
+ },
+ {
+  "id": "belledune",
+  "name": "Belledune Port Authority",
+  "year": 2025,
+  "tonnes": 1882741,
+  "source": "https://www.portbelledune.ca/post/2026-annual-general-meeting-building-for-our-region-building-for-canada",
+  "quote": "The Port announced that a total of 1,882,741 metric tonnes of product moved through its facilities during 2025.",
+  "note": null
+ }
+]

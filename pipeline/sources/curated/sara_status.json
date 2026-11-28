@@ -1,0 +1,426 @@
+{
+ "Alces alces": {
+  "sara": [],
+  "sara_summary": "Not listed",
+  "cosewic_note": "Not assessed by COSEWIC (absent from Canadian Wildlife Species at Risk 2025)",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Odocoileus virginianus": {
+  "sara": [],
+  "sara_summary": "Not listed",
+  "cosewic_note": "Not assessed by COSEWIC (absent from Canadian Wildlife Species at Risk 2025)",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Odocoileus hemionus": {
+  "sara": [],
+  "sara_summary": "Not listed",
+  "cosewic_note": "Not assessed by COSEWIC (absent from Canadian Wildlife Species at Risk 2025)",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Cervus canadensis": {
+  "sara": [],
+  "sara_summary": "Not listed",
+  "cosewic_note": "Not assessed by COSEWIC (absent from Canadian Wildlife Species at Risk 2025)",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Rangifer tarandus": {
+  "sara": [
+   {
+    "population": "Atlantic-Gaspésie population",
+    "status": "Endangered"
+   },
+   {
+    "population": "Peary caribou (R. t. pearyi)",
+    "status": "Threatened"
+   },
+   {
+    "population": "Boreal population",
+    "status": "Threatened"
+   },
+   {
+    "population": "Woodland caribou Southern Mountain population",
+    "status": "Threatened"
+   },
+   {
+    "population": "Barren-ground caribou Dolphin and Union population",
+    "status": "Special Concern"
+   },
+   {
+    "population": "Newfoundland population",
+    "status": "Special Concern"
+   },
+   {
+    "population": "Woodland caribou Northern Mountain population",
+    "status": "Special Concern"
+   }
+  ],
+  "sara_summary": "Atlantic-Gaspésie Endangered; Peary, Boreal, Southern Mountain Threatened; Dolphin and Union, Newfoundland, Northern Mountain Special Concern",
+  "cosewic_note": "COSEWIC: Atlantic-Gaspésie, Central Mountain, Southern Mountain, Dolphin and Union, Eastern Migratory, Torngat Mountains Endangered; Barren-ground, Boreal, Peary Threatened; Newfoundland, Northern Mountain Special Concern; dawsoni Extinct. Barren-ground, Eastern Migratory, Torngat, Central Mountain not on Schedule 1",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Bison bison": {
+  "sara": [
+   {
+    "population": "Wood bison (B. b. athabascae)",
+    "status": "Threatened"
+   }
+  ],
+  "sara_summary": "Wood bison Threatened; plains bison not listed",
+  "cosewic_note": "COSEWIC (Nov 2013): wood bison Special Concern, plains bison Threatened",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Ursus americanus": {
+  "sara": [],
+  "sara_summary": "Not listed",
+  "cosewic_note": "COSEWIC Not at Risk (April 1999)",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Ursus arctos": {
+  "sara": [
+   {
+    "population": "Western population",
+    "status": "Special Concern"
+   }
+  ],
+  "sara_summary": "Western population Special Concern",
+  "cosewic_note": "COSEWIC: Western population Special Concern (May 2012); Ungava population Extinct",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Ursus maritimus": {
+  "sara": [
+   {
+    "population": "Polar bear",
+    "status": "Special Concern"
+   }
+  ],
+  "sara_summary": "Special Concern",
+  "cosewic_note": "COSEWIC Special Concern (Nov 2018)",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Canis lupus": {
+  "sara": [],
+  "sara_summary": "Not listed",
+  "cosewic_note": "COSEWIC Not at Risk: Northern Grey Wolf, Southern Grey Wolf, Arctic Grey Wolf (April 1999). Eastern wolf (Canis sp. cf. lycaon) is a separate entry, Threatened on Schedule 1",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Canis latrans": {
+  "sara": [],
+  "sara_summary": "Not listed",
+  "cosewic_note": "Not assessed by COSEWIC (absent from Canadian Wildlife Species at Risk 2025)",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Vulpes vulpes": {
+  "sara": [],
+  "sara_summary": "Not listed",
+  "cosewic_note": "Not assessed by COSEWIC (absent from Canadian Wildlife Species at Risk 2025)",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Vulpes lagopus": {
+  "sara": [],
+  "sara_summary": "Not listed",
+  "cosewic_note": "Not assessed by COSEWIC (absent from Canadian Wildlife Species at Risk 2025)",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Castor canadensis": {
+  "sara": [],
+  "sara_summary": "Not listed",
+  "cosewic_note": "Not assessed by COSEWIC (absent from Canadian Wildlife Species at Risk 2025)",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Oreamnos americanus": {
+  "sara": [],
+  "sara_summary": "Not listed",
+  "cosewic_note": "Not assessed by COSEWIC (absent from Canadian Wildlife Species at Risk 2025)",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Ovis canadensis": {
+  "sara": [],
+  "sara_summary": "Not listed",
+  "cosewic_note": "Not assessed by COSEWIC (absent from Canadian Wildlife Species at Risk 2025)",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Ovibos moschatus": {
+  "sara": [],
+  "sara_summary": "Not listed",
+  "cosewic_note": "Not assessed by COSEWIC (absent from Canadian Wildlife Species at Risk 2025)",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Lynx canadensis": {
+  "sara": [],
+  "sara_summary": "Not listed",
+  "cosewic_note": "COSEWIC Not at Risk (May 2001)",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Procyon lotor": {
+  "sara": [],
+  "sara_summary": "Not listed",
+  "cosewic_note": "Not assessed by COSEWIC (absent from Canadian Wildlife Species at Risk 2025)",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Branta canadensis": {
+  "sara": [],
+  "sara_summary": "Not listed",
+  "cosewic_note": "Not assessed by COSEWIC (absent from Canadian Wildlife Species at Risk 2025)",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Anser caerulescens": {
+  "sara": [],
+  "sara_summary": "Not listed",
+  "cosewic_note": "Not assessed by COSEWIC (absent from Canadian Wildlife Species at Risk 2025)",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Gavia immer": {
+  "sara": [],
+  "sara_summary": "Not listed",
+  "cosewic_note": "COSEWIC Not at Risk (April 1997)",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Haliaeetus leucocephalus": {
+  "sara": [],
+  "sara_summary": "Not listed",
+  "cosewic_note": "COSEWIC Not at Risk (April 1984)",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Fratercula arctica": {
+  "sara": [],
+  "sara_summary": "Not listed",
+  "cosewic_note": "Not assessed by COSEWIC (absent from Canadian Wildlife Species at Risk 2025)",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Antigone canadensis": {
+  "sara": [],
+  "sara_summary": "Not listed",
+  "cosewic_note": "COSEWIC Not at Risk: tabida subspecies (April 1979)",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Bubo scandiacus": {
+  "sara": [],
+  "sara_summary": "Not listed",
+  "cosewic_note": "COSEWIC Threatened (May 2025, up-listed); not yet on Schedule 1",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Morus bassanus": {
+  "sara": [],
+  "sara_summary": "Not listed",
+  "cosewic_note": "Not assessed by COSEWIC (absent from Canadian Wildlife Species at Risk 2025)",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Orcinus orca": {
+  "sara": [
+   {
+    "population": "Northeast Pacific southern resident population",
+    "status": "Endangered"
+   },
+   {
+    "population": "Northeast Pacific northern resident population",
+    "status": "Threatened"
+   },
+   {
+    "population": "Northeast Pacific offshore population",
+    "status": "Threatened"
+   },
+   {
+    "population": "Northeast Pacific transient population",
+    "status": "Threatened"
+   }
+  ],
+  "sara_summary": "Southern Resident Endangered; Northern Resident, Offshore, Transient Threatened",
+  "cosewic_note": "COSEWIC (Dec 2023) same for Pacific; Northwest Atlantic / Eastern Arctic population Special Concern (not on Schedule 1)",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Megaptera novaeangliae": {
+  "sara": [
+   {
+    "population": "North Pacific population",
+    "status": "Special Concern"
+   }
+  ],
+  "sara_summary": "North Pacific population Special Concern",
+  "cosewic_note": "COSEWIC: North Pacific (M. n. kuzira) Special Concern (Dec 2022); Western North Atlantic Not at Risk (May 2003)",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Delphinapterus leucas": {
+  "sara": [
+   {
+    "population": "St. Lawrence Estuary population",
+    "status": "Endangered"
+   },
+   {
+    "population": "Cumberland Sound population",
+    "status": "Threatened"
+   }
+  ],
+  "sara_summary": "St. Lawrence Estuary Endangered; Cumberland Sound Threatened; others not on Schedule 1",
+  "cosewic_note": "COSEWIC: Cumberland Sound, St. Lawrence Estuary, Ungava Bay Endangered; Eastern Hudson Bay Threatened; Eastern High Arctic-Baffin Bay Special Concern (Nov 2020/2014). Ungava Bay and SE Baffin-Cumberland Sound (E), Eastern Hudson Bay (T) appear on SARA Schedule 2 (pre-SARA list, not Schedule 1)",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Monodon monoceros": {
+  "sara": [],
+  "sara_summary": "Not listed",
+  "cosewic_note": "COSEWIC Not at Risk (May 2024; previously Special Concern)",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Balaena mysticetus": {
+  "sara": [
+   {
+    "population": "Bering-Chukchi-Beaufort population",
+    "status": "Special Concern"
+   }
+  ],
+  "sara_summary": "Bering-Chukchi-Beaufort population Special Concern",
+  "cosewic_note": "COSEWIC (April 2009): Bering-Chukchi-Beaufort and Eastern Canada-West Greenland both Special Concern",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Balaenoptera acutorostrata": {
+  "sara": [],
+  "sara_summary": "Not listed",
+  "cosewic_note": "COSEWIC Not at Risk: North Atlantic and North Pacific subspecies (April 2006)",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Balaenoptera physalus": {
+  "sara": [
+   {
+    "population": "Pacific population",
+    "status": "Threatened"
+   },
+   {
+    "population": "Atlantic population",
+    "status": "Special Concern"
+   }
+  ],
+  "sara_summary": "Pacific Threatened; Atlantic Special Concern",
+  "cosewic_note": "COSEWIC (May 2019): both Special Concern (Pacific down-listed; Schedule 1 not yet updated)",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Eubalaena glacialis": {
+  "sara": [
+   {
+    "population": "North Atlantic right whale",
+    "status": "Endangered"
+   }
+  ],
+  "sara_summary": "Endangered",
+  "cosewic_note": "COSEWIC Endangered (Nov 2013)",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Eschrichtius robustus": {
+  "sara": [
+   {
+    "population": "Atlantic population",
+    "status": "Extirpated"
+   },
+   {
+    "population": "Eastern North Pacific population",
+    "status": "Special Concern"
+   }
+  ],
+  "sara_summary": "Atlantic Extirpated; Eastern North Pacific Special Concern",
+  "cosewic_note": "COSEWIC: Atlantic Extinct (May 2022); Pacific Coast Feeding Group and Western Pacific Endangered (Nov 2017); Northern Pacific Migratory Not at Risk (Nov 2017)",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Lagenorhynchus obliquidens": {
+  "sara": [],
+  "sara_summary": "Not listed",
+  "cosewic_note": "COSEWIC Not at Risk (April 1990)",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Phoca vitulina": {
+  "sara": [
+   {
+    "population": "Lacs des Loups Marins subspecies (P. v. mellonae)",
+    "status": "Endangered"
+   }
+  ],
+  "sara_summary": "Lacs des Loups Marins subspecies Endangered; others not listed",
+  "cosewic_note": "COSEWIC: mellonae Endangered (April 2018); Atlantic and Eastern Arctic subspecies Not at Risk (Nov 2007); Pacific subspecies Not at Risk (April 1999)",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Enhydra lutris": {
+  "sara": [
+   {
+    "population": "Sea otter",
+    "status": "Special Concern"
+   }
+  ],
+  "sara_summary": "Special Concern",
+  "cosewic_note": "COSEWIC Special Concern (May 2022)",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Odobenus rosmarus": {
+  "sara": [
+   {
+    "population": "Atlantic walrus Northwest Atlantic population",
+    "status": "Extirpated"
+   }
+  ],
+  "sara_summary": "Atlantic walrus Northwest Atlantic population Extirpated; living populations not listed",
+  "cosewic_note": "COSEWIC: Atlantic walrus Central/Low Arctic and High Arctic Special Concern (April 2017); Nova Scotia-Newfoundland-Gulf of St Lawrence population Extinct",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Oncorhynchus nerka": {
+  "sara": [],
+  "sara_summary": "Not listed",
+  "cosewic_note": "COSEWIC: 11 DUs Endangered (incl. Cultus-L, Sakinaw), 2 Threatened, 7 Special Concern (2016-2021); none on Schedule 1",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Salmo salar": {
+  "sara": [
+   {
+    "population": "Inner Bay of Fundy population",
+    "status": "Endangered"
+   }
+  ],
+  "sara_summary": "Inner Bay of Fundy population Endangered; others not listed",
+  "cosewic_note": "COSEWIC (Nov 2010): 5 DUs Endangered, South Newfoundland Threatened, 4 Special Concern, Nunavik Not at Risk; Lake Ontario Extinct",
+  "source": "https://laws-lois.justice.gc.ca/eng/acts/S-15.3/FullText.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ },
+ "Ardea herodias": {
+  "sara": [],
+  "sara_summary": "Not listed (the Pacific subspecies, fannini, was taken off Schedule 1 in September 2026; it had been Special Concern since 2010)",
+  "cosewic_note": "COSEWIC withdrew the separate Pacific designation in 2022",
+  "source": "https://gazette.gc.ca/rp-pr/p2/2026/2026-10-07/html/sor-dors201-eng.html",
+  "cosewic_source": "https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/publications/canadian-wildlife-species-risk-2025.html"
+ }
+}

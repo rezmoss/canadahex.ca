@@ -1,0 +1,9 @@
+[project]
+name = "canadahex"
+version = "0.1.0"
+description = "A strategy-game-style visualizer of the real Canada"
+requires-python = ">=3.11"
+dependencies = []  # standard library only, on purpose
+
+[tool.uv]
+package = false

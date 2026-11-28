@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><title>rig test</title>
+<body style="margin:0;background:#5d8a4a"><canvas id="c" width="1600" height="1000"></canvas>
+<script type="module">
+import { rig, drawRig } from "../js/ext/wildlife/rig.js";
+const names = ["moose","moose_cow","elk","caribou","white_tailed_deer","deer_doe","mule_deer","bison","black_bear","grizzly","polar_bear","wolf","coyote","red_fox","arctic_fox","beaver","mountain_goat","bighorn","muskox","lynx","raccoon"];
+const imgs = await Promise.all(names.map((n) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = `../img/sprites/wildlife/${n}.webp`; })));
+const rigs = imgs.map((i) => rig(i));
+window.rigInfo = rigs.map((r, k) => names[k] + ":" + (r ? r.legs.length : "none"));
+const ctx = document.getElementById("c").getContext("2d");
+const ph = Number(new URLSearchParams(location.search).get("ph") || 0.8);
+rigs.forEach((r, k) => {
+  const x = 120 + (k % 6) * 250, y = 200 + Math.floor(k / 6) * 230;
+  ctx.save(); ctx.translate(x, y);
+  if (r) drawRig(ctx, r, 200, ph); else ctx.drawImage(imgs[k], -100, -150, 200, 150);
+  ctx.restore();
+  ctx.fillStyle = "#fff"; ctx.font = "14px sans-serif"; ctx.fillText(window.rigInfo[k], x - 90, y + 20);
+});
+</script>

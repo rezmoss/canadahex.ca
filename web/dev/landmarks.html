@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><title>landmark motifs</title>
+<body style="margin:0;background:#cfc7a8"><canvas id="c" width="1400" height="900"></canvas>
+<script type="module">
+import { MOTIFS } from "../js/ext/landmarks/motifs.js";
+const cv = document.getElementById("c"), ctx = cv.getContext("2d");
+const names = Object.keys(MOTIFS);
+names.forEach((n, i) => {
+  const col = i % 8, row = Math.floor(i / 8);
+  const x = 90 + col * 170, y = 150 + row * 160;
+  ctx.fillStyle = "#b9c98f"; ctx.beginPath(); ctx.ellipse(x, y, 75, 22, 0, 0, Math.PI * 2); ctx.fill();
+  MOTIFS[n](ctx, x, y, 70, "#b8b8b8", 1.2);
+  ctx.fillStyle = "#222"; ctx.font = "12px sans-serif"; ctx.textAlign = "center"; ctx.fillText(n, x, y + 32);
+});
+</script>
