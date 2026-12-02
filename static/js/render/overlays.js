@@ -59,6 +59,25 @@ function geometry(w, h) {
   return g;
 }
 
+const realCache = new WeakMap();
+function realStates(w, h) {
+  const sig = [...h.states].join(",");
+  let g = realCache.get(h);
+  if (g && g.sig === sig) return g;
+  const edge = new Path2D();
+  for (const si of h.states) {
+    const p = w.provincePaths[w.raw.states[si]?.abbr];
+    if (!p) return null;
+    edge.addPath(p);
+  }
+  const dim = new Path2D();
+  dim.rect(-1e5, -1e5, 2e5 + w.raw.width, 2e5 + w.raw.height);
+  dim.addPath(edge);
+  g = { sig, count: h.states.size, dim, edge };
+  realCache.set(h, g);
+  return g;
+}
+
 /** Bounding box (km) of the highlighted cell group, or null. Handy for app.fitBounds(). */
 export function highlightBounds(w, h) {
   return h ? geometry(w, h).bbox : null;
@@ -74,7 +93,10 @@ export function drawHighlight(ctx, cam, w, state, opts = {}) {
   if (!h) return;
   const s = cam.scale;
   const color = h.color || DEFAULT_COLOR;
-  const g = geometry(w, h);
+  let g = geometry(w, h);
+  // On the real map a highlight made only of provinces follows their real outlines (provinces.json) instead of the
+  // hex group; a highlight of cells keeps the hexes (its data is per hex).
+  if (state.realGeo && h.states?.size && !h.cells?.size && w.provincePaths) g = realStates(w, h) || g;
   ctx.save();
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
@@ -105,13 +127,14 @@ export function drawHighlight(ctx, cam, w, state, opts = {}) {
     for (const id of h.cities) {
       const city = byId ? byId.get(id) : null;
       if (!city || city.cell == null) continue;
-      if (h.dimOthers && !g.mask[city.cell]) {
+      if (h.dimOthers && g.mask && !g.mask[city.cell]) {
         // Lift the city's own hex out of the dimming.
         hexPath(ctx, w.grid, city.cell, 1);
         ctx.fillStyle = "rgba(255,240,200,.08)";
         ctx.fill();
       }
-      ring(w.grid.cx(city.cell), w.grid.cy(city.cell), Math.max(w.grid.R * 0.95, 9 / s));
+      if (state.realGeo && Number.isFinite(city.x)) ring(city.x, city.y, Math.max(12 / s, 3));
+      else ring(w.grid.cx(city.cell), w.grid.cy(city.cell), Math.max(w.grid.R * 0.95, 9 / s));
     }
   }
   if (h.resources && h.resources.size && opts.items) {
@@ -140,8 +163,11 @@ export function drawOverlays(ctx, cam, overlays, app, { dpr = 1, zMin = -Infinit
     ctx.save();
     if (o.space === "screen") ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     else ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (cam.w / 2 - cam.x * s), dpr * (cam.h / 2 - cam.y * s));
+    const prof = globalThis.__prof; // opt-in profiling: {overlay: {id: ms}}
+    const t0 = prof ? performance.now() : 0;
     try {
       o.draw(ctx, cam, app);
+      if (prof) (prof.overlay ||= {})[o.id] = ((prof.overlay || {})[o.id] || 0) + performance.now() - t0;
     } catch (err) {
       if (!o._warned) {
         o._warned = true;

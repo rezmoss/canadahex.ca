@@ -2,7 +2,7 @@
 // a dense skyline), the capital's domed landmark, the small marker used for cities when hexes are too small for a
 // tile, and the suburban-fringe art that terrain.js can stamp on urban cells.
 //
-// Interface (used by render/map.js, render/art/terrain.js and web/dev/gallery.js):
+// Interface (used by render/map.js, render/art/terrain.js and static/dev/gallery.js):
 //
 //   cityTileVisible(city, Rpx) → bool     is the city drawn at all at this zoom (small towns vanish zoomed out)
 //   cityIsDot(city, Rpx) → bool           drawn as a dot (true) or as a full tile (false)
@@ -103,6 +103,8 @@ const LOT_MIN_PX = 5.5;
 const TILE_LANDMARKS = new Map(); // city id → HTMLImageElement
 export function setTileLandmark(id, img) { TILE_LANDMARKS.set(String(id), img); }
 export const hasTileLandmark = (city) => !!landmarkImg(city);
+/** The landmark picture registered for a city id (ext/landmarks), once loaded; else null. */
+export const tileLandmarkImage = (id) => landmarkImg({ id });
 // Airports that fall on a city's tile are built into it: a runway along a row of edge blocks on the side facing the
 // real airport, a terminal and a control tower (ext/layers registers them; the planes take off from that runway).
 const TILE_AIRPORTS = new Map(); // city id → {toward: radians (screen angle from the hex centre), tier}
@@ -1771,7 +1773,25 @@ export function tileOccluders(city, R, Rpx) {
     let h = 0;
     if (l.type === "core") h = hMax * (0.3 + 0.7 * l.c ** 1.4 * (0.55 + 0.45 * r(21)));
     else if (l.type === "mid") h = R * (0.045 + 0.06 * r(24)) * (0.8 + ci * 0.12) * (0.6 + 0.6 * l.c) * 1.25;
-    else if (l.type === "civic") h = R * 0.07;
+    else if (l.type === "res") { // the houses as drawCityTile places them (gable walls + roof)
+      const bh = lay.bh, big = (bh * Rpx) / R >= 6, hh = R * 0.056;
+      const spots = big ? [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]] : [[0, 0]];
+      spots.forEach(([su, sv], k) => {
+        const [hx, hy] = iso(su * bh, sv * bh);
+        const sz = big ? 0.34 : 0.55, along = r(100 + k) < 0.5 ? 0 : 1;
+        const a = bh * sz * (along === 0 ? 1 : 0.75) * (0.9 + r(50 + k) * 0.2);
+        const b = bh * sz * (along === 0 ? 0.75 : 1) * (0.9 + r(60 + k) * 0.2);
+        const F = foot(l.x + hx, l.y + hy, a, b);
+        out.push({ poly: hull(F.concat(F.map((q) => [q[0], q[1] - hh]))), front: F[2][1], low: true });
+      });
+      continue;
+    } else if (l.type === "civic") { // the church: nave, and the steeple at its front end
+      const sz = lay.bh * 0.5, F = foot(l.x, l.y, sz, sz * 0.55);
+      const [tx, ty] = iso(sz * 0.95, 0);
+      const Ft = foot(l.x + tx, l.y + ty, sz * 0.3, sz * 0.3);
+      out.push({ poly: hull([...F, ...F.map((q) => [q[0], q[1] - sz * 1.1]), ...Ft, ...Ft.map((q) => [q[0], q[1] - sz * 1.55]), [l.x + tx, l.y + ty - sz * 2.7]]), front: Math.max(F[2][1], Ft[2][1]) });
+      continue;
+    }
     if (h <= 0) continue;
     const F = foot(l.x, l.y, lay.bh, lay.bh);
     out.push({ poly: hull(F.concat(F.map((q) => [q[0], q[1] - h]))), front: F[2][1] });

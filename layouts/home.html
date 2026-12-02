@@ -1,1 +1,25 @@
-{{- readFile "static/index.html" | safeHTML -}}
+{{- /* The page is static/index.html with cache-busting versions stamped in at build time (hugo and hugo serve alike):
+window.__v for data, stylesheets and images (js/assets.js), an import map so every module import carries ?v=hash, and ?v= on main.js and
+style.css. Edit static/ and reload: the hashes follow the files. */ -}}
+{{- $lines := printf "%s%s%s%s" (partial "versions.html" "js") (partial "versions.html" "css") (partial "versions.html" "data") (partial "versions.html" "img") -}}
+{{- $imports := slice -}}{{- $v := slice -}}{{- $main := "" -}}{{- $css := "" -}}
+{{- range split (strings.TrimSpace $lines) "\n" -}}
+  {{- $f := split . " " -}}{{- $p := index $f 0 -}}{{- $h := index $f 1 -}}
+  {{- if strings.HasSuffix $p ".js" -}}
+    {{- $imports = $imports | append (printf "%q:%q" (printf "./%s" $p) (printf "./%s?v=%s" $p $h)) -}}
+    {{- if eq $p "js/main.js" -}}{{- $main = $h -}}{{- end -}}
+  {{- else -}}
+    {{- $v = $v | append (printf "%q:%q" $p $h) -}}
+    {{- if eq $p "css/style.css" -}}{{- $css = $h -}}{{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- $head := printf "<script>window.__v={%s};</script>\n  <script type=\"importmap\">{\"imports\":{%s}}</script>\n  <link rel=\"stylesheet\" href=\"css/style.css?v=%s\">" (delimit $v ",") (delimit $imports ",") $css -}}
+{{- $html := readFile "static/index.html" -}}
+{{- $old1 := `<link rel="stylesheet" href="css/style.css">` -}}
+{{- $old2 := `<script type="module" src="js/main.js"></script>` -}}
+{{- if or (not (strings.Contains $html $old1)) (not (strings.Contains $html $old2)) -}}
+  {{- errorf "home.html: static/index.html no longer has the style.css <link> or main.js <script> line to stamp" -}}
+{{- end -}}
+{{- $html = replace $html $old1 $head 1 -}}
+{{- $html = replace $html $old2 (printf `<script type="module" src="js/main.js?v=%s"></script>` $main) 1 -}}
+{{- $html | safeHTML -}}

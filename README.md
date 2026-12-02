@@ -6,7 +6,7 @@
 [![License: MIT](https://img.shields.io/badge/code-MIT-blue)](LICENSE)
 [![Data: Open Government Licence – Canada](https://img.shields.io/badge/data-OGL--Canada-green)](#credits-and-licence)
 
-[![Canada Hex](web/og-image.png)](https://canadahex.ca/)
+[![Canada Hex](static/og-image.png)](https://canadahex.ca/)
 
 Canada Hex is a visualizer, not a game. It draws Canada like a 4X strategy map: hex terrain from elevation and land cover,
 cities with yield banners built from GDP and census job counts, real power plants, mines and oil sands as resources,
@@ -66,7 +66,7 @@ the data pipeline is rewritten for Canadian sources.
 - **Wind turbines.** All 7,841 utility-scale wind turbines in Canada at their real positions (NRCan's Canadian Wind
   Turbine Database), rotors turning; hover one for its wind farm.
 - **Art.** Terrain, glyphs and icons are drawn in code. Animals, vehicles, ships and each city's landmark are painted
-  sprites (generated images, keyed to transparency, in `web/img/sprites/`); landmarks stand on their city tile as
+  sprites (generated images, keyed to transparency, in `static/img/sprites/`); landmarks stand on their city tile as
   isometric buildings.
 - **Living map.** Planes take off as often as each airport's passengers allow, ships leave ports by cargo tonnage,
   fishing boats work each coast by its landings; fires smoke at the last 24 hours' satellite hotspots, northern lights
@@ -86,17 +86,19 @@ cd canadahex.ca
 hugo server          # preview at http://localhost:1313/
 ```
 
-The built app is committed in `static/`, so previewing needs no data download. `hugo` builds `public/` for hosting
+The app is `static/` itself (committed, so previewing needs no data download). `hugo` builds `public/` for hosting
 (Cloudflare Pages: build command `hugo`, output directory `public`).
 
 ### Working on the app or the data
 
-The source of the app is `web/`; `static/` is a generated copy. After editing `web/`, rebuild:
+Edit `static/` directly and keep `hugo server` running: there is no copy step. The pipeline writes its output straight
+into `static/data/`, and `layouts/home.html` stamps cache-busting versions (content hashes) into the page every time Hugo
+renders it, so a reload always shows the current files.
 
 ```bash
-python3 -m pipeline serve            # serve web/ directly at http://127.0.0.1:8765 while you work
-python3 -m pipeline check            # validate web/data and print a data-quality report
-python3 -m pipeline deploy           # package web/ (cache-busting versions) and copy it into static/
+hugo server                          # the site at http://localhost:1313/ (static/dev/ too; `hugo` leaves it out)
+python3 -m pipeline check            # validate static/data and print a data-quality report
+python3 -m pipeline serve            # static/ as plain files at http://127.0.0.1:8765, no Hugo needed
 ```
 
 To refresh the data from the original sources (downloads several GB into `data/raw/`, which is not committed):
@@ -112,7 +114,7 @@ Tests: `python3 -m unittest discover -s tests` (or `pytest`).
 
 ## How it works
 
-The flow is **source → interim → builder → web/data**, as in usaciv. `docs/DATA_CONTRACTS.md` documents the shape of
+The flow is **source → interim → builder → static/data**, as in usaciv. `docs/DATA_CONTRACTS.md` documents the shape of
 every file; the contract keeps usaciv's vocabulary, so "state" means province or territory, "county" means census
 division and "cbsa" means a CMA/CA code.
 
@@ -121,12 +123,12 @@ pipeline/
   core/       cached downloads with a provenance manifest, projection (Canada Albers; Lambert for rasters), hex grid,
               Statistics Canada table reader, ArcGIS REST paging, a cloud-optimised GeoTIFF reader (LZW)
   sources/    one module per data source: fetch() raw files, process() → data/interim/<id>.json
-  build/      builders that put the sources onto the hex map → web/data/*.json
-  check.py    validates web/data and prints a data-quality report
-  package.py  builds the deployable site (dist/canadahex/, canadahex.zip) and copies it into static/
-web/          the app source (index.html, js/, css/, img/, data/); web/dev/ holds art and trailer tools
-static/       the generated site that Hugo serves (do not edit by hand)
-layouts/      the Hugo template that passes static/index.html through
+  build/      builders that put the sources onto the hex map → static/data/*.json
+  check.py    validates static/data and prints a data-quality report
+  package.py  optional upload bundle (dist/canadahex/, canadahex.zip)
+static/       the app, served by Hugo as is (index.html, js/, css/, img/, data/); static/dev/ holds art and trailer
+              tools (kept off the public site)
+layouts/      the Hugo template: static/index.html with cache-busting versions stamped in
 tests/        unit tests for the pipeline
 ```
 
@@ -143,7 +145,7 @@ Two details specific to Canada:
 
 ## Data sources
 
-All public, none needs a key. The in-app Almanac (generated into `web/data/sources.json`) lists the exact files, URLs,
+All public, none needs a key. The in-app Almanac (generated into `static/data/sources.json`) lists the exact files, URLs,
 retrieval dates, SHA-256 checksums, licences and caveats for each.
 
 | Source | Publisher | Used for |
@@ -155,7 +157,7 @@ retrieval dates, SHA-256 checksums, licences and caveats for each.
 | Canadian Freight Analysis Framework (2017) | Statistics Canada | Trade routes |
 | Air passenger traffic at Canadian airports | Statistics Canada (positions: OurAirports) | Airports |
 | 2021 Census military service status | Statistics Canada | Serving members and veterans |
-| 2020 Land Cover of Canada (30 m) | Natural Resources Canada | Land cover |
+| 2020 Land Cover of Canada (30 m) | Natural Resources Canada | Land cover (per hex, and painted when zoomed in) |
 | Power plants (NACEI) | Natural Resources Canada | Power plants (data as of about 2017) |
 | Producing mines and oil & gas fields (map 900A, 2025) | Natural Resources Canada | Mines, oil sands, oil and gas fields |
 | National Burned Area Composite | Natural Resources Canada (Canadian Forest Service) | Wildfire |
@@ -184,12 +186,20 @@ retrieval dates, SHA-256 checksums, licences and caveats for each.
 | Earthquakes (FDSN event service) | Natural Resources Canada, Earthquakes Canada | Quake ripples (last 30 days) |
 | Canadian Wind Turbine Database | Natural Resources Canada | Wind turbines |
 | ETOPO1 | NOAA NCEI | Relief, ocean depth |
-| Natural Earth 1:50m and 1:10m | Natural Earth | Lakes, rivers, roads, railways, neighbouring countries |
+| Natural Earth 1:50m and 1:10m | Natural Earth | Lakes and rivers in the whole-country view, neighbouring countries |
+| National Road Network (NRN) | Statistics Canada (provinces, territories, NRCan) | Highways, regional roads, ferries, route numbers |
+| National Railway Network (NRWN), GeoBase | Natural Resources Canada | Railways, trains, passenger stations |
+| CanVec 1:1 000 000 (Admin, Hydro) | Natural Resources Canada | Real coastline, islands, lakes, rivers and borders when zoomed in |
+| National Hydro Network (NHN), 1:50 000, work units under the cities | Natural Resources Canada | Detailed rivers, lakes and islands at city zoom |
+| Medium Resolution Digital Elevation Model (MRDEM-30) | Natural Resources Canada | Hill shading of the land when zoomed in |
+| Canadian Geographical Names Database (CGNDB) | Natural Resources Canada | Every town, village, hamlet and reserve |
+| Population and dwelling counts, 2021: census subdivisions (98-10-0002), designated places (98-10-0012) | Statistics Canada | Population of small places |
+| Open Database of Educational Facilities (ODEF) v3.0 | Statistics Canada | Universities on their real campus |
 | Large and notable islands (curated facts) | Natural Resources Canada (Atlas of Canada); Statistics Canada; others cited per island | Island cards |
 
 ## Français
 
-The interface is written in English; `web/js/i18n.js` translates it in the browser from `web/data/i18n/fr.json`, a
+The interface is written in English; `static/js/i18n.js` translates it in the browser from `static/data/i18n/fr.json`, a
 dictionary of every string the interface shows (numbers become placeholders `{0}`, `{1}` and come back in French
 format: 6,2 M, 16 136, 12,5 %). A string missing from the dictionary simply stays in English. Open the site with
 `?lang=fr&i18n-debug` and read `window.__i18nMissing` to list what is missing. The dictionary was drafted by machine
@@ -221,9 +231,9 @@ are all welcome.
 - **Spotted a wrong number?** [Open an issue](https://github.com/rezmoss/canadahex.ca/issues) with the city or
   province, what the map shows, and the source you think is right.
 - **Have an idea?** Open an issue to discuss a new lens, layer, data source or improvement.
-- **Want to code?** Fork the repo, make your change in `web/` or `pipeline/`, run `python3 -m pipeline check` and the
+- **Want to code?** Fork the repo, make your change in `static/` or `pipeline/`, run `python3 -m pipeline check` and the
   tests, then [send a pull request](https://github.com/rezmoss/canadahex.ca/pulls). New interface text should get a
-  French entry in `web/data/i18n/fr.json`.
+  French entry in `static/data/i18n/fr.json`.
 
 ## Credits and licence
 

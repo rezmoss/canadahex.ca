@@ -1,4 +1,4 @@
-"""Regenerate tests/fixtures/hex_cases.json, the golden hex-grid cases shared with web/js/hex.js.
+"""Regenerate tests/fixtures/hex_cases.json, the golden hex-grid cases shared with static/js/hex.js.
 
     uv run python tests/make_hex_fixture.py
 
@@ -57,7 +57,7 @@ def cases() -> dict:
     points += ties[::max(1, len(ties) // 60)]
     points += [("outside", -100.0, -100.0), ("outside", 1e4, 50.0), ("outside", 50.0, 1e4), ("outside", -30.0, 0.0)]
     return {
-        "description": "Golden cases for pipeline/core/hexgrid.py and web/js/hex.js (cellAt uses Math.round = floor(x + 0.5)).",
+        "description": "Golden cases for pipeline/core/hexgrid.py and static/js/hex.js (cellAt uses Math.round = floor(x + 0.5)).",
         "grid": g.to_dict(),
         "cell_at": [{"kind": k, "x": x, "y": y, "cell": g.cell_at(x, y)} for k, x, y in points],
         "center": [{"cell": i, "x": g.center(*g.col_row(i))[0], "y": g.center(*g.col_row(i))[1]} for i in range(g.size)],

@@ -1,12 +1,13 @@
 // City landmarks: each city's best-known landmark (data.js, researched and checked per city) painted as an isometric
 // building that stands on the city tile itself, on a plaza in the street grid (render/art/city.js places and draws it
 // in depth order with the other buildings): the CN Tower among Toronto's towers, the Château Frontenac over Québec.
-// Pictures in web/img/sprites/landmarks/<city id>.webp; a city whose picture is missing keeps the drawn motif as an
+// Pictures in static/img/sprites/landmarks/<city id>.webp; a city whose picture is missing keeps the drawn motif as an
 // overlay. A "Landmarks" switch in the Map menu and a tooltip naming the landmark.
 import { MOTIFS } from "./motifs.js";
 import { LANDMARKS } from "./data.js";
 import { esc } from "../../format.js";
 import { setTileLandmark, landmarkSpot } from "../../render/art/city.js";
+import { asset } from "../../assets.js";
 
 const MIN_RPX = 24;
 const WIDE = new Set(["sea_serpent", "suspension_bridge", "arch_bridge", "trestle_viaduct", "waterfall", "flat_topped_mesa", "fjord_cliffs",
@@ -40,7 +41,7 @@ export function install(app) {
     im.decoding = "async";
     im.onload = () => { it.picture = true; pics.set(c.id, im); if (on) setTileLandmark(c.id, im); refresh(); };
     im.onerror = () => app.requestDraw(); // no picture: the drawn motif stays
-    im.src = new URL(`../../../img/sprites/landmarks/${c.id}.webp`, import.meta.url).href;
+    im.src = asset(`img/sprites/landmarks/${c.id}.webp`);
   }
   function look({ x, y, scale } = app.cam) {
     if (R * scale < 12) return;
@@ -58,8 +59,10 @@ export function install(app) {
     draw(ctx, vp, w, o) {
       const s = vp.s, lw = 1 / s;
       const scale = Math.min(1, (o.Rpx - MIN_RPX) / 10 + 0.55);
+      // a city drawn as real tiles (ext/citytiles) while the real geography is shown has no hex to stand on
+      const realIds = app.realGeo?.active(o.Rpx) ? app.w.realCityIds : null;
       for (const it of items) {
-        if (it.picture || !MOTIFS[it.lm.motif]) continue;
+        if (it.picture || !MOTIFS[it.lm.motif] || realIds?.has(String(it.city.id))) continue;
         if (it.x < vp.x0 - 2 * R || it.x > vp.x1 + 2 * R || it.y < vp.y0 - 2 * R || it.y > vp.y1 + 3 * R) continue;
         ctx.save();
         try { MOTIFS[it.lm.motif](ctx, it.x, it.y, it.u * scale, it.lm.color || "#b8b8b8", lw, it.lm); } finally { ctx.restore(); }
@@ -67,8 +70,10 @@ export function install(app) {
     },
     hit(x, y, Rpx) {
       if (!on || Rpx < MIN_RPX) return null;
+      const realIds = app.realGeo?.active(Rpx) ? app.w.realCityIds : null;
       for (let k = items.length - 1; k >= 0; k--) {
         const it = items[k];
+        if (realIds?.has(String(it.city.id))) continue;
         if (it.picture) {
           if (Math.abs(x - grid.cx(it.city.cell)) > 1.2 * R || Math.abs(y - grid.cy(it.city.cell)) > 1.6 * R) continue;
           const key = Math.round(Math.log2(Rpx) * 4);

@@ -3,7 +3,7 @@
 A builder is any module in this package that defines:
 
     REQUIRES: list[str]   # interim names it reads (sources, or "_name" interims made by other builders)
-    PRODUCES: list[str]   # "_name" interims and/or web/data file names it writes
+    PRODUCES: list[str]   # "_name" interims and/or static/data file names it writes
     def build() -> None
 
 Optionally RUN_LAST = True (e.g. the catalog, which describes everything else).

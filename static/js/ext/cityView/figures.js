@@ -2,7 +2,7 @@
 // category of citizens.json. Original art: flat tokens with a bronze rim, in the spirit of a strategy game's
 // population icons, painted with Canvas 2D paths (no images).
 //
-// The citizen painter in web/js/render/art/people.js wins when it loads: it is imported lazily and its
+// The citizen painter in static/js/render/art/people.js wins when it loads: it is imported lazily and its
 // `drawCitizen(ctx, key, cx, cy, h, opts) → bool` is used for every key it knows (false → this module's own
 // figure). Until it loads, or if it fails to, the fallback below draws everything.
 //

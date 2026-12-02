@@ -34,7 +34,7 @@ from .store import atomic_write_text
 
 USER_AGENT = "canadahex/0.1 (https://canadahex.ca/; open data pipeline, static map of Canada)"
 OFFLINE = False  # set by the CLI's --offline flag
-RETRIES = 3  # total attempts per download
+RETRIES = 8  # total attempts per download (a cut transfer resumes where it stopped)
 BACKOFF = 2.0  # seconds before the 2nd attempt; doubles each time
 
 
@@ -86,16 +86,30 @@ def _fetch_to(url: str, tmp: Path, timeout: int, headers: dict | None, expect_bi
     """One download attempt into `tmp`. Returns (sha256 hex, size).
 
     A body shorter than the declared Content-Length (connection cut mid-transfer)
-    raises ConnectionError, so the attempt is retried instead of cached.
+    raises ConnectionError, so the attempt is retried instead of cached. A `tmp` left by a cut attempt is resumed
+    (an HTTP Range request for the rest) when the server answers 206 from that byte; otherwise it starts over.
     """
     digest = hashlib.sha256()
     size = 0
-    with urllib.request.urlopen(_request(url, headers=headers), timeout=timeout) as resp:
+    have = tmp.stat().st_size if tmp.exists() and not (headers or {}).get("Range") else 0
+    req_headers = {**(headers or {}), **({"Range": f"bytes={have}-"} if have else {})}
+    with urllib.request.urlopen(_request(url, headers=req_headers), timeout=timeout) as resp:
+        resumed = bool(have) and resp.status == 206 and (resp.headers.get("Content-Range") or "").startswith(f"bytes {have}-")
+        if resumed:
+            with open(tmp, "rb") as old:
+                while chunk := old.read(1 << 20):
+                    digest.update(chunk)
+            size = have
+            total = (resp.headers.get("Content-Range") or "").rsplit("/", 1)[-1]
         ctype = (resp.headers.get("Content-Type") or "").lower()
         length = resp.headers.get("Content-Length")
         identity = not resp.headers.get("Content-Encoding")
         # Some servers (ISED) label every download text/html: the body decides. An HTML page starts with "<".
         html_label = expect_binary and ctype.startswith("text/html")
+        if resumed and total.isdigit():
+            length = total  # the whole file's size, checked against what is on disk at the end
+        elif resumed:
+            length = None
         want = (headers or {}).get("Range")
         if want:  # a server that ignores Range sends the whole file: never cache that as the fragment
             m = re.fullmatch(r"bytes=(\d+)-(\d+)", want)
@@ -103,7 +117,7 @@ def _fetch_to(url: str, tmp: Path, timeout: int, headers: dict | None, expect_bi
             if resp.status != 206 or not m or not got.startswith(f"bytes {m[1]}-{m[2]}/"):
                 raise UnexpectedContentError(f"{url}: asked for {want}, got HTTP {resp.status} {got!r}")
             length = str(int(m[2]) - int(m[1]) + 1)  # the fragment's size is known exactly
-        with open(tmp, "wb") as out:
+        with open(tmp, "ab" if resumed else "wb") as out:
             while chunk := resp.read(1 << 20):
                 if html_label and size == 0 and chunk.lstrip()[:1] == b"<":
                     raise UnexpectedContentError(f"{url} returned an HTML page (Content-Type {ctype!r}), not a data file")
@@ -135,8 +149,11 @@ def _download_with(
             sha, size = attempt(tmp)
             break
         except BaseException as exc:
-            tmp.unlink(missing_ok=True)
+            # a cut transfer keeps its part for the next attempt to resume; anything else starts over
+            if not _retryable(exc) or isinstance(exc, UnexpectedContentError):
+                tmp.unlink(missing_ok=True)
             if n == RETRIES or not _retryable(exc):
+                tmp.unlink(missing_ok=True)
                 raise
             if isinstance(exc, urllib.error.HTTPError):
                 exc.close()

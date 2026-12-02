@@ -1,4 +1,5 @@
-// Top-bar search over cities and states: prefix matches first, then word-prefix, then substring; ties by population.
+// Top-bar search over cities and states (and whatever extensions add with addEntries, e.g. the Places layer's towns):
+// prefix matches first, then word-prefix, then substring; ties by population.
 import { esc, popShort } from "../format.js";
 import { icon } from "../ui/icon.js";
 
@@ -73,7 +74,7 @@ export function initSearch(opts) {
     }
     box.innerHTML = results
       .map((e, i) => `<div class="sr-item ${i === sel ? "sel" : ""}" role="option" id="sr-${i}" aria-selected="${i === sel}" data-i="${i}">
-        <span class="sr-ic">${e.kind === "state" ? icon("terrain", "🗺️", { size: 16 }) : icon("pop", "🏙️", { size: 16 })}</span>
+        <span class="sr-ic">${e.kind === "state" ? icon("terrain", "🗺️", { size: 16 }) : e.kind === "place" ? icon("w-landmark", "📍", { size: 16 }) : icon("pop", "🏙️", { size: 16 })}</span>
         <span class="sr-main"><b>${esc(e.label)}</b><span class="sr-sub">${esc(e.sub)}</span></span>
         <span class="sr-pop">${e.pop ? popShort(e.pop) : ""}</span></div>`)
       .join("");
@@ -90,7 +91,8 @@ export function initSearch(opts) {
     close();
     input.value = "";
     input.blur();
-    opts.onPick(e.kind === "city" ? { kind: "city", city: e.city } : { kind: "state", index: e.index });
+    if (typeof e.pick === "function") e.pick();
+    else opts.onPick(e.kind === "city" ? { kind: "city", city: e.city } : { kind: "state", index: e.index });
   }
 
   function close() {
@@ -160,6 +162,14 @@ export function initSearch(opts) {
       input.blur();
     },
     query,
+    /** More results from an extension: [{name, full?, sub, pop, kind?, pick()}]; picking one calls its pick(). */
+    addEntries(list) {
+      for (const x of list || []) {
+        if (!x || !x.name || typeof x.pick !== "function") continue;
+        entries.push({ kind: x.kind || "place", name: x.name, n: norm(x.name), full: norm(x.full || ""), pop: x.pop || 0,
+          sub: x.sub || "", label: x.name, pick: x.pick });
+      }
+    },
     get isOpen() { return document.activeElement === input || !box.hidden; },
   };
 }

@@ -8,10 +8,10 @@
 //
 // The tile ART lives in render/art/: terrain.js (cover + relief glyphs), city.js (city tiles, capital landmark)
 // and water.js (ocean texture, foam, lakes, rivers). This file orders the layers and draws the map furniture
-// (borders, resources, state names, fog, selection). web/dev/art.html shows every art piece side by side.
+// (borders, resources, state names, fog, selection). static/dev/art.html shows every art piece side by side.
 import { css, smoothstep } from "../color.js";
 import { OCEAN_DEEP_CSS } from "../terrain.js";
-import { LABEL_FONT, LABEL_SPACING, stateIndex, stateOutline } from "../world.js";
+import { LABEL_FONT, LABEL_SPACING, stateIndex, stateOutline, FOREIGN } from "../world.js";
 import { drawIcon, hasIcon } from "../icons.js";
 import { drawTerrainGlyphs, GLYPHS_MIN_RPX } from "./art/terrain.js";
 import { drawCityTile, cityTileVisible, cityIsDot, metroSpill } from "./art/city.js";
@@ -64,7 +64,7 @@ function layerOpts(ctx, vp, w, opts, extra) {
   return {
     Rpx, s, dpr, lod: lodFor(Rpx),
     lens: opts.lens || null, selectedCity: opts.selectedCity || null, showResources: !!opts.showResources,
-    snapshot: !!opts.snapshot, app: opts.app || null,
+    snapshot: !!opts.snapshot, app: opts.app || null, quick: !!opts.quick, // quick: a coarse backdrop (heavy art skipped)
     // ctx back to world units (km, the default when draw() is called) or to screen css px of this canvas
     world: () => ctx.setTransform(dpr * s, 0, 0, dpr * s, -vp.x0 * dpr * s, -vp.y0 * dpr * s),
     screen: () => ctx.setTransform(dpr, 0, 0, dpr, 0, 0),
@@ -140,37 +140,71 @@ export function drawStatic(ctx, vp, w, opts) {
     }
     worldT();
   };
+  // Real geography (ext/geo, a layer with `geo` hooks): from the region zooms the ocean, lakes, rivers and borders
+  // are drawn on their real outline instead of the hex ones, once its tiles for the view are here.
+  const geoLayer = layers.find((l) => l.geo);
+  // Before the extensions are installed (the first frames of a page load) the real map's layer is not there yet:
+  // draw only the sea rather than the old hex art. If its extension did not load at all, the hex map is the fallback.
+  const starting = opts.app && !opts.app.extensions;
+  const geoState = geoLayer ? geoLayer.geo.ready(vp, Rpx, { lens: !!opts.lens }) : starting ? "pending" : false;
+  // Zoomed in while the real map's tiles for the view are still loading: only the sea, never a flash of the hex map
+  // (the layer's signature changes when the tiles arrive, which redraws the map).
+  if (geoState === "pending") return;
+  const geo = geoState === true ? geoLayer.geo : null;
+  if (geo) lo ??= layerOpts(ctx, vp, w, opts, { cells, range: { r0, r1, c0, c1 } });
   upTo(Z.WATER);
 
   // Corners grown by ~0.7px so neighbouring fills overlap (no seams).
   const grow = (R + 0.7 / s) / R;
   const K = grid.corners.map(([x, y]) => [x * grow, y * grow]);
-  const tile = (i) => {
+  const tile = (i, color = w.colors[i]) => {
     const x = grid.cx(i), y = grid.cy(i);
     ctx.beginPath();
     ctx.moveTo(x + K[0][0], y + K[0][1]);
     for (let k = 1; k < 6; k++) ctx.lineTo(x + K[k][0], y + K[k][1]);
-    ctx.fillStyle = w.colors[i];
+    ctx.fillStyle = color;
     ctx.fill();
   };
 
   // 1. Water tiles, then the water art (texture, per-cell decoration, coast foam).
-  for (const i of cells) if (w.water[i]) tile(i);
-  drawWater(ctx, vp, w, cells, { Rpx, s, lod });
+  if (!geo) {
+    for (const i of cells) if (w.water[i]) tile(i);
+    drawWater(ctx, vp, w, cells, { Rpx, s, lod });
+  }
   lap("water");
 
-  // 2. Land tiles.
+  let painted = false; // real land cover painted (the hex grid then stays off)
+  // 2. Land tiles. With the real geography every hex gets a land colour (a water hex takes its nearest land
+  // neighbour's), then the real ocean and lakes are poured over it and what follows is clipped to the real land.
   upTo(Z.LAND);
-  for (const i of cells) if (!w.water[i]) tile(i);
+  if (geo) {
+    const fill = landFill(w);
+    // the land base: the hex land colours, then (terrain view) the painted land cover; drawn again inside islands
+    const landBase = () => {
+      worldT();
+      // neighbouring countries in one flat colour (no hex patches under the real coastline)
+      for (const i of cells) tile(i, w.raw.owner[i] === FOREIGN && !opts.lens ? FOREIGN_FLAT : w.water[i] ? fill[i] : w.colors[i]);
+      const p = !opts.lens && geo.paintLand(ctx, vp, w, lo);
+      worldT();
+      return p;
+    };
+    painted = landBase();
+    geo.paintWater(ctx, vp, w, lo, landBase);
+    worldT();
+    ctx.save();
+    geo.clipLand(ctx, vp);
+  } else {
+    for (const i of cells) if (!w.water[i]) tile(i);
+  }
   lap("land");
   if (w.dim) drawBandEdge(ctx, w, r0, r1, c0, c1, s);
 
   // 3. Hex grid lines once hexes are big enough to read.
   upTo(Z.GRID);
-  if (Rpx > 11) {
+  if (Rpx > 11 && !painted) {
     ctx.beginPath();
     for (const i of cells) {
-      if (w.water[i]) continue; // open water and lakes read as one surface, without the grid
+      if (w.water[i] && !geo) continue; // open water and lakes read as one surface, without the grid
       const x = grid.cx(i), y = grid.cy(i);
       // Each cell draws its NE, E-side and SE edges (corners 5→0→1→2); together they cover every edge once.
       ctx.moveTo(x + grid.corners[5][0], y + grid.corners[5][1]);
@@ -186,23 +220,33 @@ export function drawStatic(ctx, vp, w, opts) {
   // 4. Biome + relief glyphs (terrain view only, readable sizes only).
   lap("grid");
   upTo(Z.GLYPHS);
-  if (!opts.lens && Rpx > GLYPHS_MIN_RPX) drawTerrainGlyphs(ctx, cells, w, { Rpx, s, lod });
+  // The hex terrain art (trees, barns, peaks sized to a hex) belongs to the hex map: over the painted real land it is
+  // left out (the land cover and hill shading show the same, at their real place and scale).
+  if (!opts.lens && !painted && Rpx > GLYPHS_MIN_RPX) drawTerrainGlyphs(ctx, cells, w, { Rpx, s, lod, painted });
   lap("glyphs");
 
   // 5. Rivers and borders, clipped to the world rectangle.
   upTo(Z.RIVERS_BORDERS);
+  if (geo) {
+    ctx.restore(); // the land clip
+    worldT();
+    geo.drawLines(ctx, vp, w, lo);
+    worldT();
+  }
   ctx.save();
   ctx.beginPath();
   ctx.rect(0, 0, W, H);
   ctx.clip();
-  drawRivers(ctx, w, { s, Rpx, lod, lens: !!opts.lens });
-  drawBorders(ctx, w, s, Rpx, !!opts.lens);
+  if (!geo) {
+    drawRivers(ctx, w, { s, Rpx, lod, lens: !!opts.lens });
+    drawBorders(ctx, w, s, Rpx, !!opts.lens);
+  }
   ctx.restore();
 
   // 6. City tiles.
   lap("rivers+borders");
   upTo(Z.CITIES);
-  drawCityTiles(ctx, w, Rpx, s, lod, opts.selectedCity || null, vp);
+  drawCityTiles(ctx, w, Rpx, s, lod, opts.selectedCity || null, vp, !!geo);
   lap("cities");
 
   // 7. Sea mist around the edges of the known world.
@@ -224,14 +268,16 @@ export function drawStatic(ctx, vp, w, opts) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
-function drawCityTiles(ctx, w, Rpx, s, lod, selectedCity, vp) {
+// realGeo: the real geography is drawn, so a city with real tiles (ext/citytiles, w.realCityIds) is left to them.
+function drawCityTiles(ctx, w, Rpx, s, lod, selectedCity, vp, realGeo = false) {
+  const real = realGeo && w.realCityIds ? w.realCityIds : null;
   const { grid } = w;
   const R = grid.R;
   // Only cities near the viewport: every tile is a cached sprite, and painting sprites for the whole country at a
   // new zoom is what made the first render at each zoom slow. 3R covers the tallest skyline and the capital dome.
   const m = 3 * R;
   for (const [cell, city] of w.cityByCell) {
-    if (!cityTileVisible(city, Rpx)) continue;
+    if (!cityTileVisible(city, Rpx) || real?.has(String(city.id))) continue;
     if (vp) {
       const x = grid.cx(cell), y = grid.cy(cell);
       if (x < vp.x0 - m || x > vp.x1 + m || y < vp.y0 - m || y > vp.y1 + m) continue;
@@ -242,7 +288,7 @@ function drawCityTiles(ctx, w, Rpx, s, lod, selectedCity, vp) {
   // Big metros spill their mid-rise blocks into the most built-up neighbouring hexes, so a skyline reads as a
   // cluster across several hexes rather than one tower hex in a ring of suburbs.
   for (const [cell, spill] of metroSpill(w)) {
-    if (cityIsDot(spill, Rpx) || !cityTileVisible(spill.of, Rpx) || cityIsDot(spill.of, Rpx)) continue;
+    if (cityIsDot(spill, Rpx) || !cityTileVisible(spill.of, Rpx) || cityIsDot(spill.of, Rpx) || real?.has(String(spill.of.id))) continue;
     const x = grid.cx(cell), y = grid.cy(cell);
     if (vp && (x < vp.x0 - m || x > vp.x1 + m || y < vp.y0 - m || y > vp.y1 + m)) continue;
     const stateColor = w.stateColor[w.raw.owner[cell]] || [200, 200, 200];
@@ -266,13 +312,17 @@ export function warmSprites(ctx, vp, w, opts = {}) {
   const Rpx = grid.R * s;
   const lod = lodFor(Rpx);
   ctx.setTransform(dpr * s, 0, 0, dpr * s, -vp.x0 * dpr * s, -vp.y0 * dpr * s);
-  if (!opts.lens && Rpx > GLYPHS_MIN_RPX) {
+  // With the real geography the hex terrain art and the hex city sprites are not drawn: nothing of theirs to warm
+  // (painting a big city's hex sprite at a close zoom took over a minute).
+  const geoL = (opts.layers || []).find((l) => l.geo);
+  const realGeo = geoL ? layerActive(geoL, Rpx) : !!opts.app && !opts.app.extensions; // starting: the real map is coming
+  if (!realGeo && !opts.lens && Rpx > GLYPHS_MIN_RPX) {
     const { r0, r1, c0, c1 } = grid.range(vp.x0, vp.y0, vp.x1, vp.y1);
     const cells = [];
     for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) cells.push(r * grid.cols + c);
     drawTerrainGlyphs(ctx, cells, w, { Rpx, s, lod });
   }
-  drawCityTiles(ctx, w, Rpx, s, lod, opts.selectedCity || null, vp);
+  if (!realGeo) drawCityTiles(ctx, w, Rpx, s, lod, opts.selectedCity || null, vp);
   const layers = (opts.layers || []).filter((l) => typeof l.warm === "function" && layerActive(l, Rpx));
   if (layers.length) {
     const { r0, r1, c0, c1 } = grid.range(vp.x0, vp.y0, vp.x1, vp.y1);
@@ -319,6 +369,32 @@ function drawEdgeFog(ctx, vp, W, H) {
 }
 
 
+// A land colour for every water hex (its nearest land hex's, by hex steps), for painting the land under the real
+// coastline: the real shore runs through water hexes as well as land ones. Cached per colour set (terrain or lens).
+const FOREIGN_FLAT = "#5d6670"; // neighbouring countries under the real geography
+const landFillCache = new WeakMap();
+function landFill(w) {
+  let fill = landFillCache.get(w.colors);
+  if (fill) return fill;
+  const { grid, water, colors } = w;
+  fill = new Array(grid.size).fill(null);
+  let front = [];
+  for (let i = 0; i < grid.size; i++) if (!water[i]) { fill[i] = colors[i]; front.push(i); }
+  while (front.length) {
+    const next = [];
+    for (const i of front) {
+      for (let d = 0; d < 6; d++) {
+        const j = grid.neighbour(i, d);
+        if (j >= 0 && fill[j] == null) { fill[j] = fill[i]; next.push(j); }
+      }
+    }
+    front = next;
+  }
+  for (let i = 0; i < grid.size; i++) fill[i] ??= "#9aa58a";
+  landFillCache.set(w.colors, fill);
+  return fill;
+}
+
 function drawBorders(ctx, w, s, Rpx, lens) {
   // Inner colour band per state (Civ-style), then the edge lines.
   for (const [st, segs] of w.bands) {
@@ -353,6 +429,7 @@ export function hexPath(ctx, grid, i, f = 1) {
 // --- resources (screen space) --------------------------------------------------------------------------------------
 
 export const RESOURCE_MIN_RPX = 11; // below this only each state's headline sites show (overview mode)
+const RESOURCE_ALL_RPX = 42; // from this zoom every site of a hex is drawn
 const RESOURCE_OVERVIEW_MIN_RPX = 2.5; // nothing at all below this
 const RESOURCE_OVERVIEW_PER_STATE = 2;
 // Slots inside a hex (in R units) for 1, 2 and 3 icons; city cells push them off the skyline.
@@ -422,14 +499,35 @@ export function resourceFilterSig(f) {
   return `${f.types ? [...f.types].sort().join(",") : "*"}|${f.minValue ?? ""}`;
 }
 
+// Resources grouped by the hex they are drawn in: their own, or for a shore plant or an offshore field whose real
+// point lies on the water off its (land) hex, the hex under that point, so it is found when that spot is in view.
+function drawByCell(w) {
+  const res = w.resources;
+  if (res.drawByCell) return res.drawByCell;
+  const out = new Map();
+  for (const [c, list] of res.byCell) {
+    for (const it of list) {
+      const d = Number.isFinite(it.x) && Number.isFinite(it.y) ? w.grid.cellAt(it.x, it.y) : -1;
+      const k = d >= 0 ? d : c;
+      if (!out.has(k)) out.set(k, []);
+      out.get(k).push(it);
+    }
+  }
+  const key = (it) => res.typeById.get(it.type); // same order as world.js byCell: category, size, type rank
+  for (const list of out.values()) list.sort((a, b) => key(a).cat - key(b).cat || res.norm.get(b) - res.norm.get(a) || key(a).rank - key(b).rank);
+  res.drawByCell = out;
+  return out;
+}
+
 function drawResources(ctx, vp, w, r0, r1, c0, c1, Rpx, filterSpec = null) {
   if (Rpx < RESOURCE_OVERVIEW_MIN_RPX) return [];
   const filter = resourcePredicate(filterSpec);
   const overview = Rpx < RESOURCE_MIN_RPX ? overviewItems(w, filter, resourceFilterSig(filterSpec)) : null;
   const { grid } = w;
   const R = grid.R;
-  const { typeById, byCell, norm } = w.resources;
-  const perCell = overview ? 1 : Rpx < 26 ? 1 : Rpx < 42 ? 2 : 3;
+  const { typeById, norm } = w.resources;
+  // Zoomed out a hex shows its best site or two; from RESOURCE_ALL_RPX every site, each at its real point.
+  const perCell = overview ? 1 : Rpx < 26 ? 1 : Rpx < RESOURCE_ALL_RPX ? 2 : Infinity;
   const badges = !overview && Rpx >= 24;
   const toS = (x, y) => [(x - vp.x0) * vp.s, (y - vp.y0) * vp.s];
 
@@ -444,7 +542,7 @@ function drawResources(ctx, vp, w, r0, r1, c0, c1, Rpx, filterSpec = null) {
         if (it) cells.push([i, [it]]);
         continue;
       }
-      let list = byCell.get(i);
+      let list = drawByCell(w).get(i);
       if (list && filter) list = list.filter(filter);
       if (list && list.length) cells.push([i, list]);
     }
@@ -456,16 +554,35 @@ function drawResources(ctx, vp, w, r0, r1, c0, c1, Rpx, filterSpec = null) {
   // Zoomed out, icons keep clear of each other (fewer, more important ones); zoomed in they may touch.
   const gap = overview ? 1.6 ** 2 : (1.3 - 0.45 * smoothstep(13, 30, Rpx)) ** 2;
   const free = (x, y, r) => placed.every(([px, py, pr]) => (px - x) ** 2 + (py - y) ** 2 > (pr + r) ** 2 * gap);
+  const nearFree = (x, y, r) => {
+    for (let step = 1; step <= 6; step++) {
+      const d = step * r * 0.6;
+      for (let a = 0; a < 10; a++) {
+        const ang = (a / 10) * Math.PI * 2 + step * 0.5;
+        const px = x + Math.cos(ang) * d, py = y + Math.sin(ang) * d;
+        if (free(px, py, r)) return [px, py];
+      }
+    }
+    return null;
+  };
   const draws = [], extras = [];
   for (const [i, list] of cells) {
     const n = Math.min(perCell, list.length);
-    const slots = overview ? [[0, 0]] : RES_SLOTS[w.cityByCell.has(i) ? "city" : "free"][n - 1];
+    const slots = overview ? [[0, 0]] : RES_SLOTS[w.cityByCell.has(i) ? "city" : "free"][Math.min(n, 3) - 1];
     let shown = 0, last = null;
     for (let k = 0; k < n; k++) {
       const it = list[k];
       const size = resourceIconSize(Rpx, norm?.get(it) ?? 0);
-      const [sx, sy] = toS(grid.cx(i) + slots[k][0] * R, grid.cy(i) + slots[k][1] * R);
-      if (!free(sx, sy, size / 2)) continue;
+      // At its real point (resources.json x, y: a shore plant or an offshore field may lie off its land hex); a
+      // site without one, at a slot of its hex.
+      const real = Number.isFinite(it.x) && Number.isFinite(it.y);
+      let [sx, sy] = real ? toS(it.x, it.y) : toS(grid.cx(i) + slots[Math.min(k, 2)][0] * R, grid.cy(i) + slots[Math.min(k, 2)][1] * R);
+      if (!free(sx, sy, size / 2)) {
+        // a neighbour's icon is in the way: the nearest free spot within about two icons, else skip it at this zoom
+        const spot = real && !overview ? nearFree(sx, sy, size / 2) : null;
+        if (!spot) continue;
+        [sx, sy] = spot;
+      }
       placed.push([sx, sy, size / 2]);
       draws.push({ it, sx, sy, size, dim: w.dim && w.dim[i] });
       shown++;
@@ -664,6 +781,27 @@ export function drawOverlay(ctx, cam, w, state, now = performance.now()) {
   // now === 0 (share images) draws the still frame and leaves the live animation's clock alone.
   if (now && selAnim.key !== state.selectedState) selAnim = { key: state.selectedState, t0: now };
   const t = now && !reducedMotion.matches && si >= 0 ? Math.min(SELECT_ANIM_MS, Math.max(0, now - selAnim.t0)) : -1;
+  if (state.realGeo) {
+    // The real map: the province's real outline (provinces.json, once loaded), the city's real tiles (or a ring at its
+    // real point); no hex under the mouse.
+    if (si >= 0 && w.provincePaths?.[w.raw.states[si]?.abbr]) drawSelectedState(ctx, cam, w, si, t, w.provincePaths[w.raw.states[si].abbr]);
+    const c = state.selectedCity;
+    if (c) {
+      const tiles = w.realCityTiles?.[c.id];
+      ctx.save();
+      ctx.lineJoin = "round";
+      const path = tiles ? tileOutline(tiles) : null;
+      if (!path) { ctx.beginPath(); ctx.arc(c.x, c.y, Math.max(12 / s, 3), 0, Math.PI * 2); }
+      ctx.strokeStyle = "rgba(255,214,110,.5)";
+      ctx.lineWidth = 7 / s;
+      path ? ctx.stroke(path) : ctx.stroke();
+      ctx.strokeStyle = "#ffe9a8";
+      ctx.lineWidth = 2.4 / s;
+      path ? ctx.stroke(path) : ctx.stroke();
+      ctx.restore();
+    }
+    return;
+  }
   if (si >= 0) drawSelectedState(ctx, cam, w, si, t);
   if (state.selectedCity && state.selectedCity.cell != null) {
     const i = state.selectedCity.cell;
@@ -684,13 +822,36 @@ export function drawOverlay(ctx, cam, w, state, now = performance.now()) {
   }
 }
 
-let dimPath = null, dimFor = -1, dimWorld = null;
+let dimPath = null, dimFor = -1, dimWorld = null, dimReal = null;
 // t: ms into the selection animation (it rests at SELECT_ANIM_MS), or -1 for the still frame.
-function drawSelectedState(ctx, cam, w, si, t) {
+// The outer edge of a city's square tiles (edges not shared by two of its tiles), as one path.
+const tileOutlines = new WeakMap();
+function tileOutline(c) {
+  let p = tileOutlines.get(c);
+  if (p) return p;
+  const T = c.tile_km, h = T / 2;
+  const key = (x, y) => `${Math.round(x / T - 0.5)},${Math.round(y / T - 0.5)}`;
+  const have = new Set(c.tiles.map((t) => key(t.x, t.y)));
+  p = new Path2D();
+  for (const t of c.tiles) {
+    const [i, j] = key(t.x, t.y).split(",").map(Number);
+    const x0 = t.x - h, y0 = t.y - h, x1 = t.x + h, y1 = t.y + h;
+    if (!have.has(`${i},${j - 1}`)) { p.moveTo(x0, y0); p.lineTo(x1, y0); }
+    if (!have.has(`${i + 1},${j}`)) { p.moveTo(x1, y0); p.lineTo(x1, y1); }
+    if (!have.has(`${i},${j + 1}`)) { p.moveTo(x1, y1); p.lineTo(x0, y1); }
+    if (!have.has(`${i - 1},${j}`)) { p.moveTo(x0, y1); p.lineTo(x0, y0); }
+  }
+  tileOutlines.set(c, p);
+  return p;
+}
+
+// realPath: the province's real outline (Path2D, the real map); else its hex outline.
+function drawSelectedState(ctx, cam, w, si, t, realPath = null) {
   const s = cam.scale;
-  const o = stateOutline(w, si);
+  const o = realPath ? { path: realPath } : stateOutline(w, si);
   // Everything outside the state, as one even-odd path: a big rectangle with the state's loops cut out.
-  if (dimFor !== si || dimWorld !== w) {
+  if (dimFor !== si || dimWorld !== w || dimReal !== realPath) {
+    dimReal = realPath;
     dimPath = new Path2D();
     dimPath.rect(-1e5, -1e5, 2e5 + w.raw.width, 2e5 + w.raw.height);
     dimPath.addPath(o.path);

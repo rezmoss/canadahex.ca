@@ -1,5 +1,5 @@
 """Military layer: Canadian Armed Forces properties as forts, the largest ranges as restricted ground, serving members
-and veterans by province (2021 Census), and the Encampment rule for cities. Writes web/data/military.json (loaded
+and veterans by province (2021 Census), and the Encampment rule for cities. Writes static/data/military.json (loaded
 eagerly, so kept small).
 
 * Installations: the National Defence properties of the Directory of Federal Real Property whose primary use is
@@ -268,11 +268,9 @@ class Locator:
         return 1.5 * math.sqrt(3) * self.grid.radius ** 2
 
     def settle(self, x: float, y: float, cell: int) -> tuple[float, float]:
-        """Rounded x/y, moved to the cell centre when the point is not inside its cell (snapped offshore sites)."""
-        x, y = round(x, 1), round(y, 1)
-        if self.grid.cell_at(x, y) != cell:
-            x, y = (round(v, 1) for v in self.grid.center(*self.grid.col_row(cell)))
-        return x, y
+        """The real point, rounded. The map draws the real coastline, so a site on a point, an islet or the shore stays
+        where it is (its cell is still the nearest land hex, for the province, division and the hex lenses)."""
+        return round(x, 1), round(y, 1)
 
 
 def _d2(a, b) -> float:

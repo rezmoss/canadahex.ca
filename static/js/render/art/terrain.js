@@ -2,7 +2,7 @@
 // farmland patchwork, pasture, prairie grass, desert scrub, marsh, suburbs, barren rock, ice) and relief (rolling
 // hills, mountain ranges, snowy peaks, desert mesas), combined sensibly (forested hills, desert mountains...).
 //
-// Interface (used by render/map.js and web/dev/gallery.js):
+// Interface (used by render/map.js and static/dev/gallery.js):
 //
 //   drawTerrainGlyphs(ctx, cells, w, {Rpx, s, lod, bridges})
 //     ctx    2D context in WORLD transform (1 unit = 1 km; s css px per km already applied, dpr included)
@@ -66,7 +66,9 @@ const WARM = [255, 241, 196], COOL = [38, 52, 86];
 
 // --- entry point -------------------------------------------------------------------------------------------------
 
-export function drawTerrainGlyphs(ctx, cells, w, { Rpx, s, lod, bridges } = {}) {
+// painted: the land under the glyphs is already painted from real land cover (ext/geo), so the per-hex ground
+// texture and field patches (which show the hex outlines) are left out; trees, peaks and the rest still stand.
+export function drawTerrainGlyphs(ctx, cells, w, { Rpx, s, lod, bridges, painted = false } = {}) {
   const R = w.grid.R;
   s = s ?? Rpx / R;
   Rpx = Rpx ?? R * s;
@@ -75,8 +77,10 @@ export function drawTerrainGlyphs(ctx, cells, w, { Rpx, s, lod, bridges } = {}) 
   const dpr = dev / s || 1;
   const upx = bucketPx(R * dev, { min: 6, max: 256 });
   ctx.save();
-  drawTextures(ctx, cells, w, s, dpr, lod, Rpx);
-  drawFields(ctx, cells, w, s, dpr, lod, Rpx);
+  if (!painted) {
+    drawTextures(ctx, cells, w, s, dpr, lod, Rpx);
+    drawFields(ctx, cells, w, s, dpr, lod, Rpx);
+  }
   const ground = [], upright = [];
   // Bridges join relief across neighbouring hexes; a lone specimen hex (the dev gallery) is drawn without them.
   bridges = bridges ?? !(Array.isArray(cells) && cells.length === 1);
@@ -100,6 +104,7 @@ export function drawTerrainGlyphs(ctx, cells, w, { Rpx, s, lod, bridges } = {}) 
   let alpha = -1;
   for (const list of [ground, upright]) {
     for (const st of list) {
+      if (painted && HEX_SHAPED.has(st.n)) continue;
       const spr = st.spr, x0 = st.x + spr.x0 * st.k, y0 = st.y + spr.y0 * st.k;
       if (vis && (x0 > vis.x1 || y0 > vis.y1 || x0 + spr.w * st.k < vis.x0 || y0 + spr.h * st.k < vis.y0)) continue;
       if (st.a !== alpha) ctx.globalAlpha = alpha = st.a;
@@ -661,7 +666,7 @@ function planCell(env, i) {
   const h = (salt) => hash01(i, salt);
   const vary = (salt, n) => Math.floor(h(salt) * n) % n;
   const put = (list, name, arg, v, px, py, f = 1, z = py) =>
-    list.push({ spr: sprite(env, name, arg, v), x: x + px * R, y: y + py * R, k: R * f, a, z: y + z * R });
+    list.push({ spr: sprite(env, name, arg, v), n: name, x: x + px * R, y: y + py * R, k: R * f, a, z: y + z * R });
   const up = (name, arg, v, px, py, f, z) => put(env.upright, name, arg, v, px, py, f, z);
   const flat = (name, arg, v, px = 0, py = 0, f = 1) => put(env.ground, name, arg, v, px, py, f);
   if (tiled) {
@@ -1012,6 +1017,9 @@ function hillTone(w, cv) {
 
 // Boxes are in R units around the stamp's anchor (base point for upright art, hex centre for ground art).
 const HEX_BOX = { x0: -0.92, y0: -1.02, x1: 0.92, y1: 1.02 };
+// Ground stamps cut to the hex outline: left out over painted land, where they would show the hexes.
+const HEX_SHAPED = new Set(["pasture", "meadow", "marsh", "ice", "cracks"]);
+
 const SPRITES = {
   clump: { box: { x0: -0.54, y0: -0.76, x1: 0.7, y1: 0.18 }, paint: paintClump },
   tree: { box: { x0: -0.2, y0: -0.6, x1: 0.32, y1: 0.1 }, paint: paintTree },

@@ -253,8 +253,10 @@ class CheckTest(unittest.TestCase):
         rep = self.run_check(web, interim)
         warns = " | ".join(self.levels(rep, "WARN"))
         self.assertFalse(rep.failed)
-        for text in ("density conservation", "more than one city", "outside the map", "exactly 0"):
+        for text in ("density conservation", "outside the map", "exactly 0"):
             self.assertIn(text, warns)
+        # a shared hex is by design (cities.py MOVE_MAX_KM): reported as a note
+        self.assertTrue(any("more than one city" in m for m in self.levels(rep, "NOTE")))
 
     def test_city_on_water_and_null_lens_share(self):
         web, interim = dataset()

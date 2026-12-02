@@ -1,0 +1,1098 @@
+{
+ "note": "Real points of the city landmarks (static/js/ext/landmarks/data.js), from the landmark's own page or map listing, Wikidata (its item noted), OpenStreetMap (its address noted; © OpenStreetMap contributors, ODbL) or the CGNDB gazetteer, and of each city's downtown core (its city hall or main business street), about 100 m. A city whose landmark has no point here keeps it on its downtown tile; one without a centre has its towers around its downtown tile. famous: other well-known buildings, each with its painted picture (static/img/sprites/city/<sprite>.webp).",
+ "points": {
+  "535": {
+   "landmark": "CN Tower",
+   "lat": 43.6426,
+   "lon": -79.3871
+  },
+  "462": {
+   "landmark": "Montréal Tower",
+   "lat": 45.5579,
+   "lon": -73.5515
+  },
+  "933": {
+   "landmark": "Lions Gate Bridge",
+   "lat": 49.315,
+   "lon": -123.1386
+  },
+  "505": {
+   "landmark": "Peace Tower",
+   "lat": 45.425,
+   "lon": -75.7009
+  },
+  "825": {
+   "landmark": "Calgary Tower",
+   "lat": 51.0443,
+   "lon": -114.0631
+  },
+  "835": {
+   "landmark": "Muttart Conservatory",
+   "lat": 53.5357,
+   "lon": -113.4795
+  },
+  "421": {
+   "landmark": "Fairmont Le Château Frontenac",
+   "lat": 46.8119,
+   "lon": -71.205
+  },
+  "602": {
+   "landmark": "Canadian Museum for Human Rights",
+   "lat": 49.8906,
+   "lon": -97.1306
+  },
+  "537": {
+   "landmark": "Dundurn Castle",
+   "lat": 43.2694,
+   "lon": -79.8847
+  },
+  "555": {
+   "landmark": "Middlesex Memorial Tower",
+   "lat": 43.009,
+   "lon": -81.2705
+  },
+  "205": {
+   "landmark": "Halifax Citadel",
+   "lat": 44.6475,
+   "lon": -63.58
+  },
+  "539": {
+   "landmark": "Horseshoe Falls",
+   "lat": 43.0779,
+   "lon": -79.0752
+  },
+  "559": {
+   "landmark": "Ambassador Bridge",
+   "lat": 42.312,
+   "lon": -83.074
+  },
+  "532": {
+   "landmark": "Parkwood National Historic Site",
+   "lat": 43.9118,
+   "lon": -78.8636
+  },
+  "935": {
+   "landmark": "British Columbia Parliament Buildings",
+   "lat": 48.4197,
+   "lon": -123.37
+  },
+  "725": {
+   "landmark": "Delta Hotels Bessborough",
+   "lat": 52.1266,
+   "lon": -106.6597
+  },
+  "705": {
+   "landmark": "Saskatchewan Legislative Building",
+   "lat": 50.4325,
+   "lon": -104.6153
+  },
+  "433": {
+   "landmark": "Hôtel de ville de Sherbrooke",
+   "lat": 45.403,
+   "lon": -71.8925
+  },
+  "915": {
+   "landmark": "Ogopogo Statue",
+   "lat": 49.8865,
+   "lon": -119.4975
+  },
+  "568": {
+   "landmark": "Spirit Catcher",
+   "lat": 44.3842,
+   "lon": -79.6889
+  },
+  "001": {
+   "landmark": "Cabot Tower",
+   "lat": 47.5701,
+   "lon": -52.6819
+  },
+  "521": {
+   "landmark": "Kingston City Hall",
+   "lat": 44.2306,
+   "lon": -76.4801
+  },
+  "580": {
+   "landmark": "Big Nickel",
+   "lat": 46.473,
+   "lon": -81.04
+  },
+  "550": {
+   "landmark": "Basilica of Our Lady Immaculate",
+   "lat": 43.544,
+   "lon": -80.2496
+  },
+  "442": {
+   "landmark": "Basilique Notre-Dame-du-Cap",
+   "lat": 46.3753,
+   "lon": -72.518
+  },
+  "543": {
+   "landmark": "Bell Memorial",
+   "lat": 43.1377,
+   "lon": -80.2649
+  },
+  "310": {
+   "landmark": "Reversing Falls",
+   "lat": 45.2626,
+   "lon": -66.0864
+  },
+  "529": {
+   "landmark": "Peterborough Lift Lock",
+   "lat": 44.3074,
+   "lon": -78.3007
+  },
+  "810": {
+   "landmark": "High Level Bridge",
+   "lat": 49.702,
+   "lon": -112.859
+  },
+  "938": {
+   "landmark": "Nanaimo Bastion",
+   "lat": 49.168,
+   "lon": -123.9353
+  },
+  "522": {
+   "landmark": "Belleville City Hall",
+   "lat": 44.1628,
+   "lon": -77.3832
+  },
+  "320": {
+   "landmark": "New Brunswick Legislative Assembly Building",
+   "lat": 45.958,
+   "lon": -66.637
+  },
+  "562": {
+   "landmark": "Blue Water Bridge",
+   "lat": 43.0,
+   "lon": -82.423
+  },
+  "105": {
+   "landmark": "Province House",
+   "lat": 46.2352,
+   "lon": -63.126
+  },
+  "590": {
+   "landmark": "Sault Ste. Marie Canal",
+   "lat": 46.513,
+   "lon": -84.353
+  },
+  "805": {
+   "landmark": "Saamis Tepee",
+   "lat": 50.023,
+   "lon": -110.644
+  },
+  "990": {
+   "landmark": "SS Klondike",
+   "lat": 60.7136,
+   "lon": -135.049
+  },
+  "995": {
+   "landmark": "Pilots' Monument",
+   "lat": 62.458,
+   "lon": -114.353
+  },
+  "913": {
+   "landmark": "SS Sicamous",
+   "lat": 49.499,
+   "lon": -119.602
+  },
+  "447": {
+   "landmark": "Basilique Saint-Frédéric",
+   "lat": 45.88462,
+   "lon": -72.48878,
+   "wikidata": "Q60847030"
+  },
+  "501": {
+   "landmark": "Moses-Saunders Power Dam",
+   "lat": 45.0064,
+   "lon": -74.795,
+   "wikidata": "Q12062076"
+  },
+  "444": {
+   "landmark": "Tour d'observation Hydro-Québec",
+   "lat": 46.53656,
+   "lon": -72.75776,
+   "wikidata": "Q137673602"
+  },
+  "544": {
+   "landmark": "Springbank Snow Countess Monument",
+   "lat": 43.13445,
+   "lon": -80.7292,
+   "wikidata": "Q138861220"
+  },
+  "715": {
+   "landmark": "Mac the Moose",
+   "lat": 50.4131,
+   "lon": -105.51,
+   "wikidata": "Q6722391"
+  },
+  "531": {
+   "landmark": "Elora Gorge",
+   "lat": 43.66932,
+   "lon": -80.44136,
+   "wikidata": "Q115569279"
+  },
+  "571": {
+   "landmark": "Sainte-Marie among the Hurons",
+   "lat": 44.73417,
+   "lon": -79.84528,
+   "wikidata": "Q844290"
+  },
+  "412": {
+   "landmark": "Vieux-Poste de Sept-Îles",
+   "lat": 50.229,
+   "lon": -66.3849,
+   "wikidata": "Q3558094"
+  },
+  "934": {
+   "landmark": "Stawamus Chief",
+   "lat": 49.6867,
+   "lon": -123.135,
+   "wikidata": "Q7604891"
+  },
+  "515": {
+   "landmark": "Pembroke City Hall",
+   "lat": 45.82677,
+   "lon": -77.11179,
+   "wikidata": "Q50406633"
+  },
+  "467": {
+   "landmark": "Église de Sainte-Agathe",
+   "lat": 46.04589,
+   "lon": -74.28511,
+   "wikidata": "Q27767859"
+  },
+  "403": {
+   "landmark": "Phare de Matane",
+   "lat": 48.85015,
+   "lon": -67.54893,
+   "wikidata": "Q28375386"
+  },
+  "110": {
+   "landmark": "Indian Head Lighthouse",
+   "lat": 46.37214,
+   "lon": -63.81038,
+   "wikidata": "Q30575029"
+  },
+  "411": {
+   "landmark": "Chute des Pères",
+   "lat": 48.89472,
+   "lon": -72.21361,
+   "wikidata": "Q113371573"
+  },
+  "010": {
+   "landmark": "Grand Falls",
+   "lat": 48.93306,
+   "lon": -55.65139,
+   "cgndb": "Grand Falls (UNP)"
+  },
+  "566": {
+   "landmark": "Inglis Falls",
+   "lat": 44.52655,
+   "lon": -80.93375,
+   "cgndb": "Inglis Falls (UNP)"
+  },
+  "541": {
+   "landmark": "Victoria Park Clock Tower",
+   "lat": 43.44851,
+   "lon": -80.49387,
+   "osm": "Clock Tower, Joseph Street, Victoria Park Heritage District, Victoria Park, Kitchener, Reg"
+  },
+  "305": {
+   "landmark": "Notre-Dame-de-l'Assomption Cathedral",
+   "lat": 46.09089,
+   "lon": -64.78187,
+   "osm": "Notre-Dame De L'Assomption Cathedral, 226, Rue St. George Street, Downtown, Moncton, Monct"
+  },
+  "918": {
+   "landmark": "Vernon Courthouse",
+   "lat": 50.26414,
+   "lon": -119.26612,
+   "osm": "Vernon Courthouse, 30 Avenue, City Centre, Vernon, Regional District of North Okanagan, Br"
+  },
+  "452": {
+   "landmark": "Cathédrale Saint-Hyacinthe-le-Confesseur",
+   "lat": 45.62487,
+   "lon": -72.94934,
+   "osm": "Cathédrale de Saint-Hyacinthe, 1900, Rue Girouard Ouest, Quartier Centre-ville, La Provide"
+  },
+  "404": {
+   "landmark": "Pointe-au-Père Lighthouse",
+   "lat": 48.51752,
+   "lon": -68.46897,
+   "osm": "Phare de Pointe-au-Père, Rue du Phare, Pointe-au-Père, Rimouski, Rimouski-Neigette, Bas-Sa"
+  },
+  "456": {
+   "landmark": "Cathédrale Saint-Charles-Borromée",
+   "lat": 46.02722,
+   "lon": -73.43713,
+   "osm": "Cathédrale Saint-Charles-Borromée, 2, Rue Saint-Charles-Borromée Nord, Saint-Jean-Baptiste"
+  },
+  "937": {
+   "landmark": "Cedar Man Walking Out of the Log",
+   "lat": 48.77762,
+   "lon": -123.71062,
+   "osm": "Cedar Man Walking out of the Log, Government Street, Duncan, Cowichan Valley Regional Dist"
+  },
+  "215": {
+   "landmark": "Waddell Falls",
+   "lat": 45.35291,
+   "lon": -63.26964,
+   "osm": "Waddell Falls, Truro, Town of Truro, Colchester County, Nova Scotia, B2N 7H9, Canada"
+  },
+  "465": {
+   "landmark": "Basilique-Cathédrale Sainte-Cécile",
+   "lat": 45.2548,
+   "lon": -74.13531,
+   "osm": "Basilique-Cathédrale Sainte-Cécile, 11, Rue de la Fabrique, Sainte-Cécile, Centre-Ville, S"
+  },
+  "428": {
+   "landmark": "Passerelle de la Seigneurie",
+   "lat": 46.12301,
+   "lon": -70.68272,
+   "osm": "Passerelle de la Seigneurie, Saint-Georges-Ouest, Saint-Georges, Beauce-Sartigan, Chaudièr"
+  },
+  "220": {
+   "landmark": "George Street Bridge",
+   "lat": 45.58959,
+   "lon": -62.64625,
+   "osm": "George Street Bridge, Chattan Park, New Glasgow, Town of New Glasgow, Pictou County, Nova "
+  },
+  "569": {
+   "landmark": "Golden Leaves – A Tribute to Gordon Lightfoot",
+   "lat": 44.61183,
+   "lon": -79.38405,
+   "osm": "Golden Leaves - A Tribute to Gordon Lightfoot, Millennium Trail, Orillia, Central Ontario,"
+  },
+  "553": {
+   "landmark": "Stratford City Hall",
+   "lat": 43.36999,
+   "lon": -80.98222,
+   "osm": "Stratford City Hall, 1, Wellington Street, Stratford, Southwestern Ontario, Ontario, N5A 6"
+  },
+  "603": {
+   "landmark": "Bruce the Mosasaur",
+   "lat": 49.1932,
+   "lon": -98.07733,
+   "osm": "Bruce The Mosasaur, Loren Drive, Morden, Rural Municipality of Stanley, Manitoba, R6M 1P3,"
+  },
+  "820": {
+   "landmark": "Okotoks Erratic",
+   "lat": 50.70601,
+   "lon": -114.0763,
+   "osm": "Okotoks Erratic, Highway 7 West, Foothills County, Alberta, Canada"
+  },
+  "410": {
+   "landmark": "Barrage de L'Isle-Maligne",
+   "lat": 48.57697,
+   "lon": -71.63503,
+   "osm": "Barrage d'Isle Maligne, L'Isle-Maligne, Alma, Lac-Saint-Jean-Est, Saguenay–Lac-Saint-Jean,"
+  },
+  "329": {
+   "landmark": "St. Michael's Basilica",
+   "lat": 47.02607,
+   "lon": -65.4656,
+   "osm": "Saint Michael’s Basilica, Hospital Street, Chatham, Miramichi, Paroisse de Chatham, City o"
+  },
+  "406": {
+   "landmark": "Église Sainte-Amélie",
+   "lat": 49.21907,
+   "lon": -68.1475,
+   "osm": "Église Sainte-Amélie, 37, Avenue Marquette, Sainte-Amélie, Marquette, Baie-Comeau, Manicou"
+  },
+  "565": {
+   "landmark": "Nancy Island Lighthouse",
+   "lat": 44.51842,
+   "lon": -80.02155,
+   "osm": "Nancy Island Lighthouse, Mosley Street, Wasaga Beach, Simcoe County, Central Ontario, Onta"
+  },
+  "335": {
+   "landmark": "Petit-Sault Blockhouse",
+   "lat": 47.36362,
+   "lon": -68.32207,
+   "osm": "Fortin du Petit-Sault Blockhouse, Avenue Saint-Jean, Edmundston, Paroisse de Madawaska, Vi"
+  },
+  "527": {
+   "landmark": "Victoria Hall",
+   "lat": 43.95935,
+   "lon": -78.16777,
+   "osm": "Victoria Hall, 55, King Street West, Downtown Cobourg, Cobourg, Northumberland County, Cen"
+  },
+  "710": {
+   "landmark": "St. Mary's Ukrainian Catholic Church",
+   "lat": 51.21793,
+   "lon": -102.47257,
+   "osm": "St. Mary's Ukrainian Catholic Church, Catherine Street, Yorkton, Saskatchewan, S3N 2A6, Ca"
+  },
+  "920": {
+   "landmark": "Salmon Arm Wharf",
+   "lat": 50.70826,
+   "lon": -119.28423,
+   "osm": "Salmon Arm Wharf, Marine Park Drive Northeast, Salmon Arm, Columbia-Shuswap Regional Distr"
+  },
+  "735": {
+   "landmark": "Fort Battleford",
+   "lat": 52.72707,
+   "lon": -108.29934,
+   "osm": "Fort Battleford, Trans Canada Trail, Battleford, Saskatchewan, S0M 0E0, Canada"
+  },
+  "481": {
+   "landmark": "Cathédrale Sainte-Thérèse-d'Avila",
+   "lat": 48.57302,
+   "lon": -78.11758,
+   "osm": "Cathédrale Sainte-Thérèse-d'Avila, 11, Avenue Monseigneur-Dudemaine, Amos, Abitibi, Abitib"
+  },
+  "528": {
+   "landmark": "Port Hope Town Hall",
+   "lat": 43.94915,
+   "lon": -78.29352,
+   "osm": "Port Hope Town Hall, 56, Queen Street, Port Hope, Northumberland County, Central Ontario, "
+  },
+  "936": {
+   "landmark": "Crystal Falls",
+   "lat": 48.98629,
+   "lon": -123.82987,
+   "osm": "Crystal Falls, Ladysmith, Cowichan Valley Regional District, British Columbia, V9G 1A5, Ca"
+  },
+  "437": {
+   "landmark": "Pont couvert Freeport",
+   "lat": 45.21848,
+   "lon": -72.76773,
+   "osm": "Pont Couvert Freeport, Rue Bell, Cowansville, Brome-Missisquoi, Estrie, Québec, J2K 3H8, C"
+  },
+  "806": {
+   "landmark": "Brooks Aqueduct",
+   "lat": 50.52911,
+   "lon": -111.85408,
+   "osm": "Brooks Aqueduct, Nature Trail, County of Newell, Alberta, T1R 1E6, Canada"
+  },
+  "468": {
+   "landmark": "Église Sainte-Anastasie",
+   "lat": 45.65401,
+   "lon": -74.33194,
+   "osm": "La Fabrique de la Paroisse de Sainte-Anastasie, 174, Avenue Bethany, Lachute, Argenteuil, "
+  },
+  "533": {
+   "landmark": "Ingersoll Town Hall",
+   "lat": 43.03778,
+   "lon": -80.88392,
+   "osm": "Ingersoll City Hall, Oxford Street, Downtown Ingersoll, Ingersoll, Oxford County, Southwes"
+  },
+  "011": {
+   "landmark": "Silent Witnesses Memorial",
+   "lat": 48.91176,
+   "lon": -54.57458,
+   "osm": "Silent Witnesses Memorial, Silent Witnesses Memorial Road, Gander, Newfoundland, Newfoundl"
+  },
+  "607": {
+   "landmark": "World's Largest Coca-Cola Can",
+   "lat": 49.97156,
+   "lon": -98.33096,
+   "osm": "World's Largest Coca Cola Can, Saskatchewan Avenue Service Road, Portage la Prairie, Manit"
+  },
+  "750": {
+   "landmark": "Boundary Dam",
+   "lat": 49.09641,
+   "lon": -103.03063,
+   "osm": "Boundary Dam Power Station, Highway 18, Estevan No. 5, Saskatchewan, S4A 1G7, Canada"
+  },
+  "502": {
+   "landmark": "Monument de la francophonie de Hawkesbury",
+   "lat": 45.61489,
+   "lon": -74.60178,
+   "osm": "Monument de la Francophonie, John Street, Hawkesbury, Prescott and Russell Counties, Easte"
+  },
+  "582": {
+   "landmark": "Fire Tower Lookout",
+   "lat": 46.387,
+   "lon": -82.61991,
+   "osm": "Fire Tower Lookout, Highway 108, Elliot Lake, Algoma District, Northeastern Ontario, Ontar"
+  },
+  "831": {
+   "landmark": "Sylvan Lake Lighthouse",
+   "lat": 52.31163,
+   "lon": -114.10214,
+   "osm": "Lakeshore Drive, Town of Sylvan Lake, Alberta, T4S 1R3, Canada"
+  },
+  "940": {
+   "landmark": "Wolf Tower",
+   "lat": 49.23221,
+   "lon": -124.8131,
+   "osm": "Harbour Quay Marina, Harbour Road, Port Alberni, Alberni-Clayoquot Regional District, Brit"
+  },
+  "939": {
+   "landmark": "Qualicum Beach Town Hall",
+   "lat": 49.34792,
+   "lon": -124.44394,
+   "osm": "Qualicum Beach Town Hall, 201-660, First Avenue West, Qualicum Beach, Regional District of"
+  },
+  "210": {
+   "landmark": "Kentville Pumpkin People",
+   "lat": 45.07766,
+   "lon": -64.49545,
+   "osm": "Centre Square, Kentville, Town of Kentville, Kings County, Nova Scotia, B4N 1K7, Canada"
+  },
+  "440": {
+   "landmark": "Croix du mont Arthabaska",
+   "lat": 46.0374,
+   "lon": -71.90164,
+   "osm": "Mont Arthabaska, Victoriaville, Arthabaska, Centre-du-Québec, Québec, G6S 0N4, Canada"
+  },
+  "423": {
+   "landmark": "Église Sainte-Marie",
+   "lat": 46.43755,
+   "lon": -71.02198,
+   "osm": "Église du Saint-Nom-de-Marie, Rue Notre-Dame Nord, Sainte-Marie, La Nouvelle-Beauce, Chaud"
+  },
+  "480": {
+   "landmark": "Chevalement de l'ancienne mine Lamaque",
+   "lat": 48.09408,
+   "lon": -77.76521,
+   "osm": "La cité de l'or - visite guidée, Avenue Perreault, Bourlamaque, Val-d'Or, La Vallée-de-l'O"
+  },
+  "595": {
+   "landmark": "Sleeping Giant",
+   "lat": 48.35048,
+   "lon": -88.89895,
+   "osm": "The Sleeping Giant, Unorganized Thunder Bay District, Thunder Bay District, Northwestern O"
+  },
+  "944": {
+   "landmark": "Big Rock",
+   "lat": 49.98602,
+   "lon": -125.22442,
+   "osm": "Big Rock, Rotary Seawalk, Willow Point, Campbell River, Strathcona Regional District, Brit"
+  },
+  "405": {
+   "landmark": "Chute de la rivière du Loup",
+   "lat": 47.83344,
+   "lon": -69.52898,
+   "osm": "Parc des Chutes, Rivière-du-Loup, Rivière-du-Loup (MRC), Bas-Saint-Laurent, Québec, G5R 4C"
+  },
+  "945": {
+   "landmark": "Powell River Floating Breakwater",
+   "lat": 49.868,
+   "lon": -124.5492,
+   "osm": "Viewpoint for Concrete Hulks, Marine Avenue, Old Townsite, Powell River, qathet Regional D"
+  },
+  "930": {
+   "landmark": "Bridal Veil Falls",
+   "lat": 49.18077,
+   "lon": -121.73916,
+   "osm": "Bridal Veil Falls, Bridal Falls, Area D (Popkum/Bridal Falls/Wahleach), Kent, Fraser Valle"
+  },
+  "910": {
+   "landmark": "Trail Operations Smelter",
+   "lat": 49.10446,
+   "lon": -117.7219,
+   "osm": "Teck Resources - Trail Operations, Trail, Regional District of Kootenay Boundary, British "
+  },
+  "975": {
+   "landmark": "Alaska Highway Mile 0 Post",
+   "lat": 55.75886,
+   "lon": -120.22511,
+   "osm": "Mile 0 Alaska Highway, Alaska Highway, Dawson Creek, Peace River Regional District, Britis"
+  },
+  "932": {
+   "landmark": "Westminster Abbey",
+   "lat": 49.15293,
+   "lon": -122.27025,
+   "osm": "Westminster Abbey, 34224, Dewdney Trunk Road, Hatzic, Mission, Fraser Valley Regional Dist"
+  },
+  "575": {
+   "landmark": "Chief Commanda II",
+   "lat": 46.31189,
+   "lon": -79.47387,
+   "osm": "Chief Commanda 2 Cruise Ship, Memorial Drive, North Bay, Nipissing District, Northeastern "
+  },
+  "015": {
+   "landmark": "Captain James Cook Monument",
+   "lat": 48.95412,
+   "lon": -57.96304,
+   "osm": "Captain James Cook Memorial, Captain James Cook Lookout Path, Corner Brook, Newfoundland, "
+  },
+  "225": {
+   "landmark": "Fidheal Mhor a' Ceilidh",
+   "lat": 46.14158,
+   "lon": -60.19971,
+   "osm": "The Big Fiddle of the Ceilidh, Esplanade, Northend, Whitney Pier, Sydney, Cape Breton Regi"
+  },
+  "610": {
+   "landmark": "Central Fire Station No. 1",
+   "lat": 49.84712,
+   "lon": -99.94691,
+   "osm": "Central Fire Station, 627, Princess Avenue, Westoba Credit Union, East End, Brandon, Manit"
+  },
+  "567": {
+   "landmark": "Collingwood Grain Terminals",
+   "lat": 44.51057,
+   "lon": -80.2225,
+   "osm": "Collingwood Terminals, Heritage Drive, Collingwood, Simcoe County, Central Ontario, Ontari"
+  },
+  "720": {
+   "landmark": "Doc's Town Grain Elevator",
+   "lat": 50.27747,
+   "lon": -107.77846,
+   "osm": "Doc's Town Implements, Dahl Street East, Swift Current, Saskatchewan, S9H 5E3, Canada"
+  },
+  "977": {
+   "landmark": "Fort St. John North Peace Museum Oil Derrick",
+   "lat": 56.24019,
+   "lon": -120.84574,
+   "osm": "Fort St. John North Peace Museum, 9323, 100 Street, Fort St. John, Peace River Regional Di"
+  },
+  "586": {
+   "landmark": "McIntyre Headframe",
+   "lat": 48.48288,
+   "lon": -81.29935,
+   "osm": "McIntyre Mine, Schumacher, Timmins, Cochrane District, Northeastern Ontario, Ontario, Cana"
+  },
+  "485": {
+   "landmark": "Horne Smelter",
+   "lat": 48.25233,
+   "lon": -79.01316,
+   "osm": "Fonderie Horne, Notre-Dame, Noranda, Rouyn-Noranda, Abitibi-Témiscamingue, Québec, Canada"
+  },
+  "745": {
+   "landmark": "Former Prince Albert City Hall",
+   "lat": 53.2037,
+   "lon": -105.75378,
+   "osm": "Prince Albert Arts Centre, 1010, Central Avenue, Prince Albert, Saskatchewan, S6V 0X9, Can"
+  },
+  "755": {
+   "landmark": "Tommy Douglas Statue",
+   "lat": 49.6588,
+   "lon": -103.85529,
+   "osm": "Tommy Douglas, Highway 39, Weyburn, Saskatchewan, S4H 0V9, Canada"
+  },
+  "556": {
+   "landmark": "Tecumseh Monument",
+   "lat": 42.56549,
+   "lon": -81.93036,
+   "source": "https://www.veterans.gc.ca/en/remembrance/memorials/national-inventory-canadian-memorials/details/8272"
+  },
+  "830": {
+   "landmark": "Horton Water Spheroid",
+   "lat": 52.25593,
+   "lon": -113.80349,
+   "source": "https://www.reddeer.ca/about-red-deer/history/heritage/community-heritage-planning/red-deers-inventory-of-heritage-sites/mountview-heritage-sites-gallery/cul---horton-water-spheroid.html"
+  },
+  "970": {
+   "landmark": "Mr. PG",
+   "lat": 53.89682,
+   "lon": -122.76868,
+   "source": "https://en.wikipedia.org/wiki/Mr._PG"
+  },
+  "530": {
+   "landmark": "Kirkfield Lift Lock",
+   "lat": 44.58973,
+   "lon": -78.98981,
+   "source": "https://en.wikipedia.org/wiki/Kirkfield_Lift_Lock"
+  },
+  "860": {
+   "landmark": "Giants of Mining",
+   "lat": 57.03222,
+   "lon": -111.60664,
+   "source": "https://mapcarta.com/N4308297390"
+  },
+  "547": {
+   "landmark": "Port Dover Lighthouse",
+   "lat": 42.78111,
+   "lon": -80.20183,
+   "source": "https://www.lighthousefriends.com/light.asp?ID=1077"
+  },
+  "850": {
+   "landmark": "Jubilee Park trumpeter swan sculpture",
+   "lat": 55.174,
+   "lon": -118.79407,
+   "source": "https://www.waymarking.com/waymarks/wmJA3Z_Trumpeter_Swan_Grande_Prairie_Alberta"
+  },
+  "454": {
+   "landmark": "Église Saint-Pierre",
+   "lat": 46.04551,
+   "lon": -73.10749,
+   "source": "https://www.wikidata.org/wiki/Q24334670"
+  },
+  "840": {
+   "landmark": "World's Largest Border Markers",
+   "lat": 53.27889,
+   "lon": -110.00611,
+   "source": "https://www.wikidata.org/wiki/Q105704538"
+  },
+  "512": {
+   "landmark": "Victoria Hall",
+   "lat": 44.59023,
+   "lon": -75.68265,
+   "source": "https://historicplacesdays.ca/fr/lieux/victoria-hall-brockville-city-hall/"
+  },
+  "328": {
+   "landmark": "Acadian Lighthouse",
+   "lat": 47.62173,
+   "lon": -65.65902,
+   "source": "https://www.lighthousefriends.com/pull-state.asp?state=NB"
+  },
+  "430": {
+   "landmark": "Chevalement de la mine King",
+   "lat": 46.0887,
+   "lon": -71.29994,
+   "source": "https://www.pleinairalacarte.com/qc/chaudiere-appalaches/musee-mineralogique-et-minier-de-thetford-mines/"
+  },
+  "905": {
+   "landmark": "Cranbrook Clock Tower",
+   "lat": 49.51245,
+   "lon": -115.7679,
+   "source": "https://heritagebc.ca/wp-content/uploads/2020/01/Cranbrook-Heritage-Map.pdf"
+  },
+  "950": {
+   "landmark": "Cow Boss",
+   "lat": 52.12844,
+   "lon": -122.13329,
+   "source": "https://www.wltribune.com/news/beloved-cow-boss-statue-in-williams-lake-meets-violent-demise-5523385"
+  },
+  "952": {
+   "landmark": "World's Largest Gold Pan",
+   "lat": 52.9764,
+   "lon": -122.48815,
+   "source": "https://www.quesnelobserver.com/news/quesnel-gold-pan-moved-to-new-downtown-location-sometime-overnight-5791800"
+  },
+  "563": {
+   "landmark": "Borden Legacy Monument",
+   "lat": 44.31247,
+   "lon": -79.88682,
+   "source": "https://www.veterans.gc.ca/en/remembrance/memorials/canada/borden-legacy-park"
+  },
+  "408": {
+   "landmark": "Fjord du Saguenay",
+   "lat": 48.34833,
+   "lon": -70.81,
+   "source": "https://toponymie.gouv.qc.ca/ct/ToposWeb/Fiche.aspx?no_seq=27624"
+  },
+  "925": {
+   "landmark": "Mount Paul",
+   "lat": 50.6975,
+   "lon": -120.31,
+   "source": "https://apps.gov.bc.ca/pub/bcgnws/names/16136.html"
+  },
+  "943": {
+   "landmark": "Comox Glacier",
+   "lat": 49.54944,
+   "lon": -125.35333,
+   "source": "https://apps.gov.bc.ca/pub/bcgnws/names/37987.html"
+  },
+  "965": {
+   "landmark": "Old Skeena Bridge",
+   "lat": 54.51514,
+   "lon": -128.56093,
+   "source": "https://www.historicplaces.ca/en/rep-reg/place-lieu.aspx?id=14604"
+  },
+  "907": {
+   "landmark": "Nelson Bridge",
+   "lat": 49.5104,
+   "lon": -117.28248,
+   "source": "https://www.wikidata.org/wiki/Q110089071"
+  },
+  "833": {
+   "landmark": "Camrose Grain Elevator",
+   "lat": 53.02068,
+   "lon": -112.80971,
+   "source": "https://www.tourismcamrose.com/sights/camrose-grain-elevator"
+  },
+  "546": {
+   "landmark": "Rotary Clock Tower",
+   "lat": 42.85773,
+   "lon": -80.72498,
+   "source": "https://www.waymarking.com/waymarks/WMH56R_Rotary_Clock_Tower_Tillsonburg_ON"
+  },
+  "516": {
+   "landmark": "Into Action",
+   "lat": 45.91263,
+   "lon": -77.2895,
+   "source": "http://ontariowarmemorials.blogspot.com/2017/12/petawawa-airborne-monument.html"
+  },
+  "605": {
+   "landmark": "Mennonite Heritage Village Windmill",
+   "lat": 49.5505,
+   "lon": -96.68454,
+   "source": "https://www.openstreetmap.org/way/253077930"
+  },
+  "828": {
+   "landmark": "Three Sisters",
+   "lat": 51.0144,
+   "lon": -115.353,
+   "source": "https://www.cdnrockiesdatabases.ca/peaks/121"
+  },
+  "598": {
+   "landmark": "Husky the Muskie",
+   "lat": 49.7702,
+   "lon": -94.49728,
+   "source": "https://en.wikipedia.org/wiki/Husky_the_Muskie"
+  },
+  "955": {
+   "landmark": "Prince Rupert Totem Poles",
+   "lat": 54.30506,
+   "lon": -130.33284,
+   "source": "https://www.openstreetmap.org/way/1431067294"
+  },
+  "832": {
+   "landmark": "Flatiron Building",
+   "lat": 52.46302,
+   "lon": -113.73106,
+   "source": "https://www.historicplaces.ca/en/rep-reg/place-lieu.aspx?id=3032"
+  },
+  "330": {
+   "landmark": "Restigouche Sam",
+   "lat": 48.00941,
+   "lon": -66.67411,
+   "source": "http://destinationcampbellton.ca/places/canada/new-brunswick/campbellton/outdoors-2/salmon-plaza-monument/"
+  },
+  "640": {
+   "landmark": "Spirit Way Wolves",
+   "lat": 55.733,
+   "lon": -97.85488,
+   "source": "https://www.openstreetmap.org/way/1485905560"
+  },
+  "865": {
+   "landmark": "Wetaskiwin Water Tower",
+   "lat": 52.97125,
+   "lon": -113.38987,
+   "source": "https://www.waymarking.com/waymarks/WM90WX_Water_Tower_Wetaskiwin_Alberta"
+  }
+ },
+ "centres": {
+  "535": {
+   "lat": 43.651,
+   "lon": -79.381
+  },
+  "462": {
+   "lat": 45.5017,
+   "lon": -73.5673
+  },
+  "933": {
+   "lat": 49.286,
+   "lon": -123.12
+  },
+  "505": {
+   "lat": 45.4215,
+   "lon": -75.6972
+  },
+  "825": {
+   "lat": 51.046,
+   "lon": -114.066
+  },
+  "835": {
+   "lat": 53.5444,
+   "lon": -113.4909
+  },
+  "421": {
+   "lat": 46.811,
+   "lon": -71.208
+  },
+  "602": {
+   "lat": 49.8954,
+   "lon": -97.1385
+  },
+  "537": {
+   "lat": 43.257,
+   "lon": -79.869
+  },
+  "541": {
+   "lat": 43.451,
+   "lon": -80.492
+  },
+  "555": {
+   "lat": 42.984,
+   "lon": -81.247
+  },
+  "205": {
+   "lat": 44.6488,
+   "lon": -63.5752
+  },
+  "539": {
+   "lat": 43.159,
+   "lon": -79.246
+  },
+  "559": {
+   "lat": 42.317,
+   "lon": -83.036
+  },
+  "532": {
+   "lat": 43.897,
+   "lon": -78.863
+  },
+  "935": {
+   "lat": 48.4284,
+   "lon": -123.3656
+  },
+  "725": {
+   "lat": 52.13,
+   "lon": -106.66
+  },
+  "705": {
+   "lat": 50.447,
+   "lon": -104.61
+  },
+  "433": {
+   "lat": 45.401,
+   "lon": -71.89
+  },
+  "915": {
+   "lat": 49.888,
+   "lon": -119.496
+  },
+  "568": {
+   "lat": 44.389,
+   "lon": -79.69
+  },
+  "001": {
+   "lat": 47.564,
+   "lon": -52.708
+  },
+  "521": {
+   "lat": 44.231,
+   "lon": -76.481
+  },
+  "580": {
+   "lat": 46.49,
+   "lon": -80.993
+  },
+  "550": {
+   "lat": 43.544,
+   "lon": -80.249
+  },
+  "305": {
+   "lat": 46.088,
+   "lon": -64.778
+  },
+  "310": {
+   "lat": 45.273,
+   "lon": -66.063
+  },
+  "320": {
+   "lat": 45.962,
+   "lon": -66.643
+  },
+  "105": {
+   "lat": 46.235,
+   "lon": -63.129
+  },
+  "595": {
+   "lat": 48.434,
+   "lon": -89.219
+  },
+  "442": {
+   "lat": 46.343,
+   "lon": -72.543
+  },
+  "408": {
+   "lat": 48.428,
+   "lon": -71.068
+  },
+  "529": {
+   "lat": 44.305,
+   "lon": -78.32
+  },
+  "810": {
+   "lat": 49.694,
+   "lon": -112.842
+  },
+  "938": {
+   "lat": 49.166,
+   "lon": -123.94
+  },
+  "925": {
+   "lat": 50.675,
+   "lon": -120.327
+  },
+  "830": {
+   "lat": 52.269,
+   "lon": -113.811
+  },
+  "543": {
+   "lat": 43.14,
+   "lon": -80.264
+  },
+  "562": {
+   "lat": 42.974,
+   "lon": -82.406
+  },
+  "805": {
+   "lat": 50.041,
+   "lon": -110.677
+  },
+  "970": {
+   "lat": 53.917,
+   "lon": -122.749
+  },
+  "990": {
+   "lat": 60.721,
+   "lon": -135.056
+  },
+  "995": {
+   "lat": 62.454,
+   "lon": -114.372
+  },
+  "590": {
+   "lat": 46.51,
+   "lon": -84.333
+  },
+  "522": {
+   "lat": 44.163,
+   "lon": -77.383
+  }
+ },
+ "famous": [
+  {
+   "name": "Notre-Dame Basilica",
+   "sprite": "famous0",
+   "lat": 45.5045,
+   "lon": -73.5561
+  },
+  {
+   "name": "BC Place",
+   "sprite": "famous1",
+   "lat": 49.2768,
+   "lon": -123.112
+  },
+  {
+   "name": "Scotiabank Saddledome",
+   "sprite": "famous2",
+   "lat": 51.0374,
+   "lon": -114.0519
+  },
+  {
+   "name": "Casa Loma",
+   "sprite": "famous3",
+   "lat": 43.678,
+   "lon": -79.4094
+  },
+  {
+   "name": "Toronto City Hall",
+   "sprite": "famous4",
+   "lat": 43.6534,
+   "lon": -79.3841
+  },
+  {
+   "name": "Manitoba Legislative Building",
+   "sprite": "famous5",
+   "lat": 49.8846,
+   "lon": -97.147
+  },
+  {
+   "name": "Alberta Legislature",
+   "sprite": "famous6",
+   "lat": 53.5332,
+   "lon": -113.5064
+  },
+  {
+   "name": "Science World",
+   "sprite": "famous7",
+   "lat": 49.2734,
+   "lon": -123.1038
+  },
+  {
+   "name": "Ontario Legislative Building",
+   "sprite": "famous8",
+   "lat": 43.6623,
+   "lon": -79.3916
+  }
+ ]
+}

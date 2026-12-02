@@ -15,8 +15,8 @@ import { indigenousKey } from "./indigenous.js";
 import { esc } from "../../format.js";
 
 const TOGGLES = [
-  { id: "roads", label: "Roads", icon: "t-road", def: true, title: "Trans-Canada, freeways and major highways (Natural Earth, as map art)", layers: ["roads"] },
-  { id: "rail", label: "Railroads", icon: "t-rail", def: true, title: "Main and secondary rail lines (Natural Earth, as map art)", layers: ["rail"] },
+  { id: "roads", label: "Roads", icon: "t-road", def: true, title: "Highways, regional roads and ferries on their real courses (National Road Network); hover a road for its name", layers: ["roads"] },
+  { id: "rail", label: "Railroads", icon: "t-rail", def: true, title: "Railways on their real track and passenger stations (National Railway Network); hover a line for its railway", layers: ["rail"] },
   { id: "hubs", label: "Ports & airports", icon: "d-harbor", def: true, title: "Canada Port Authorities and other harbours; airports by passengers (Statistics Canada)", layers: ["hubs"] },
   { id: "military", label: "Military", icon: "m-army", def: true, title: "National Defence installations as forts, the largest properties as restricted ground", layers: ["forts", "restricted", "plates"] },
   { id: "wonders", label: "Wonders", icon: "w-landmark", def: true, title: "Most-visited national parks and historic sites, top research universities, UNESCO World Heritage Sites", layers: ["wonders", "protected", "plates"] },
@@ -77,7 +77,7 @@ export function install(app) {
     });
   }
 
-  for (const name of ["infrastructure", "military", "wonders", "trade", "migration"]) {
+  for (const name of ["infrastructure", "roads", "military", "wonders", "trade", "migration"]) {
     if (app.data[name] !== undefined) apply(name, app.data[name]);
     else app.loadData(name).then((d) => apply(name, d), (err) => console.warn(`map layers: ${name} failed to load`, err));
   }

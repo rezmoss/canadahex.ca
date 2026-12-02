@@ -430,15 +430,38 @@ def mines(place: Placer, prov_of: Provinces) -> tuple[list[dict], list[str]]:
 
 
 def _settle(items: list[dict], grid: HexGrid) -> int:
-    """Round x/y, and move any point whose rounded position is not in its cell to that cell's centre."""
-    moved = 0
+    """Round x/y. A point outside its cell (a shore plant or an offshore field whose spot is a water hex; its cell is
+    the nearest land hex, which holds it for counts and lenses) keeps its real position: the map draws it there."""
+    world = json.loads((WEB_DATA / "world.json").read_text())
+    W, H = world["width"], world["height"]
+
+    def on_map(px, py):
+        return grid.cell_at(px, py) >= 0 and 0 <= px <= W and 0 <= py <= H
+
+    off = 0
     for it in items:
         x, y = round(it["x"], 1), round(it["y"], 1)
-        if grid.cell_at(x, y) != it["cell"]:
-            x, y = (round(v, 1) for v in grid.center(*grid.col_row(it["cell"])))
-            moved += 1
+        if grid.cell_at(x, y) != grid.cell_at(it["x"], it["y"]):
+            # a point on a hex edge that rounding pushed over it: 0.3 km toward its own hex's centre
+            cx, cy = grid.center(*grid.col_row(grid.cell_at(it["x"], it["y"])))
+            d = max(((cx - it["x"]) ** 2 + (cy - it["y"]) ** 2) ** 0.5, 1e-9)
+            x, y = round(it["x"] + (cx - it["x"]) * 0.3 / d, 1), round(it["y"] + (cy - it["y"]) * 0.3 / d, 1)
+        if not on_map(x, y):
+            # beyond the map's edge (the Grand Banks fields): at the edge, on the line from its hex toward it
+            cx, cy = grid.center(*grid.col_row(it["cell"]))
+            lo, hi = 0.0, 1.0
+            for _ in range(30):
+                mid = (lo + hi) / 2
+                if on_map(cx + (x - cx) * mid, cy + (y - cy) * mid):
+                    lo = mid
+                else:
+                    hi = mid
+            ex, ey = round(cx + (x - cx) * lo * 0.97, 1), round(cy + (y - cy) * lo * 0.97, 1)
+            it["edge_km"] = round(((x - ex) ** 2 + (y - ey) ** 2) ** 0.5)
+            x, y = ex, ey
+        off += grid.cell_at(x, y) != it["cell"]
         it["x"], it["y"] = x, y
-    return moved
+    return off
 
 
 def city_of_cell(path: Path = WEB_DATA / "cities.json") -> dict[int, str]:
@@ -527,7 +550,7 @@ def build() -> None:
     for it in items:
         counts[it["type"]] += 1
     print("    " + ", ".join(f"{t['id']} {counts[t['id']]}" for t in TYPES))
-    print(f"    {len(items)} items; {moved} moved to their hex centre; left out as retired: {sorted(set(dropped))}; "
+    print(f"    {len(items)} items; {moved} on the water off their (land) hex, drawn at their real point; left out as retired: {sorted(set(dropped))}; "
           f"{len(skipped)} industrial-mineral mines not mapped")
 
 
@@ -564,8 +587,10 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
         if not isinstance(c, int) or not 0 <= c < grid.size or (len(owner) == grid.size and owner[c] < 0):
             probs.append(f"{it.get('name')}: cell {c!r} is not Canadian land")
             continue
-        if grid.cell_at(it["x"], it["y"]) != c:
-            probs.append(f"{it.get('name')}: x/y not in its cell")
+        at = grid.cell_at(it["x"], it["y"])
+        if at != c and not (at >= 0 and len(owner) == grid.size and owner[at] < 0):
+            # off its cell is fine on the water (a shore plant, an offshore field: drawn at its real point)
+            probs.append(f"{it.get('name')}: x/y on another land cell ({at}) than its cell")
         if it.get("state") not in abbrs:
             probs.append(f"{it.get('name')}: state {it.get('state')!r}")
         if it.get("cbsa") is not None and city_ids is not None and it["cbsa"] not in city_ids:

@@ -22,10 +22,34 @@ import { initHelp } from "./app/help.js";
 import { initI18n } from "./i18n.js";
 
 const { drawStatic, drawOverlay, OCEAN_BG } = mapRender;
+if (/[?&]prof\b/.test(location.search)) globalThis.__prof = {}; // opt-in profiling from page load
 
-// The packaged site's index.html sets window.__v = {path: content hash}; asking for path?v=hash means a browser never
-// keeps an old copy after a deploy (`hugo server` sends no cache headers). In dev (web/ served as is) it is absent.
+// index.html as Hugo renders it (layouts/home.html) sets window.__v = {path: content hash}; asking for path?v=hash means
+// a browser never keeps an old copy of a changed file. Served as plain files (pipeline serve) it is absent.
 export const versioned = (path) => (window.__v?.[path] ? `${path}?v=${window.__v[path]}` : path);
+
+// A file whose polylines are stored compactly (line_encoding "delta": integers of unit_km, the first point absolute,
+// then differences; e.g. roads.json) gets them back as flat [x, y, …] map km, in place, once.
+const LINE_FIELDS = ["road_lines", "ferry_lines", "rail_lines"];
+function decodeLines(d) {
+  if (d?.line_encoding !== "delta") return d;
+  const u = d.unit_km || 0.01;
+  for (const k of LINE_FIELDS) {
+    for (const ln of d[k] || []) {
+      const e = ln[ln.length - 1], f = new Array(e.length);
+      let x = 0, y = 0;
+      for (let i = 0; i + 1 < e.length; i += 2) {
+        x = i ? x + e[i] : e[0];
+        y = i ? y + e[i + 1] : e[1];
+        f[i] = Math.round(x * u * 100) / 100;
+        f[i + 1] = Math.round(y * u * 100) / 100;
+      }
+      ln[ln.length - 1] = f;
+    }
+  }
+  d.line_encoding = null;
+  return d;
+}
 
 async function loadJSON(name, optional = false) {
   try {
@@ -127,9 +151,34 @@ async function main() {
     }
     return `${l.id}:${vis}:${sig}`;
   }).join(";");
-  const cacheKey = () =>
+  const LAYER_RERENDER_MS = 160;
+  const ZOOM_IDLE_MS = 260;
+  let zoomUntil = 0, zoomEnd = 0;
+  // The backdrop: the view at 1/BACKDROP_K the scale over BACKDROP_K times the area, rendered when the map is idle.
+  const BACKDROP_K = 3;
+  const backdrop = { cv: document.createElement("canvas"), vp: null, timer: 0 };
+  const bctx = backdrop.cv.getContext("2d");
+  function scheduleBackdrop() {
+    clearTimeout(backdrop.timer);
+    backdrop.timer = setTimeout(() => {
+      if (cam.moving || gestureZoom || performance.now() < zoomUntil || document.hidden) return scheduleBackdrop();
+      const run = () => {
+        const s = cam.scale / BACKDROP_K, v = cam.view();
+        const cx = (v.x0 + v.x1) / 2, cy = (v.y0 + v.y1) / 2;
+        const cssW = cam.w + 2 * CACHE_MARGIN, cssH = cam.h + 2 * CACHE_MARGIN;
+        const vp = { x0: cx - cssW / 2 / s, y0: cy - cssH / 2 / s, x1: cx + cssW / 2 / s, y1: cy + cssH / 2 / s, s, dpr: 1, cssW, cssH };
+        backdrop.cv.width = Math.ceil(cssW);
+        backdrop.cv.height = Math.ceil(cssH);
+        drawStatic(bctx, vp, w, { lens: state.lens, showResources: false, layers: staticLayers, app, labels: false, quick: true });
+        backdrop.vp = vp;
+      };
+      if (window.requestIdleCallback) requestIdleCallback(run, { timeout: 1500 }); else run();
+    }, 400);
+  }
+  const cacheKey = () => `${baseKey()}|${layersSig()}`;
+  const baseKey = () =>
     `${state.lens?.id ?? "terrain"}${state.lens?.year ? "@" + state.lens.year : ""}|${state.band ? state.band.join(",") : ""}|${state.showResources ? 1 : 0}|${dpr}|${cam.w}x${cam.h}` +
-    `|${state.selectedCity?.id ?? ""}|${resourceFilterSig(state.resourceFilter)}|${layersSig()}`;
+    `|${state.selectedCity?.id ?? ""}|${resourceFilterSig(state.resourceFilter)}`;
 
   // lead: [-1|0|1, -1|0|1], the direction a pan ran off the cache; the new cache reaches further that way (and less
   // the other way, same size), so a steady pan re-renders less often.
@@ -151,11 +200,13 @@ async function main() {
     const hitsOut = {};
     drawStatic(cctx, vp, w, {
       lens: state.lens, showResources: state.showResources, resourceFilter: state.resourceFilter, selectedCity: state.selectedCity, hits: hitsOut,
-      layers: staticLayers, app,
+      layers: staticLayers, app, timings: globalThis.__prof ? (globalThis.__prof.static ||= {}) : undefined,
     });
     cache.hits = { resources: hitsOut.resources || [] };
     cache.vp = vp;
     cache.key = cacheKey();
+    cache.base = baseKey();
+    cache.t = performance.now();
     record(perf.static, performance.now() - t0);
   }
 
@@ -221,18 +272,33 @@ async function main() {
     const t0 = performance.now();
     const v = cam.view();
     const c = cache.vp;
-    const sameKey = c && cache.key === cacheKey();
-    const covers = sameKey && v.x0 >= c.x0 && v.y0 >= c.y0 && v.x1 <= c.x1 && v.y1 <= c.y1;
+    let sameKey = c && cache.key === cacheKey();
+    const inside = c && v.x0 >= c.x0 && v.y0 >= c.y0 && v.x1 <= c.x1 && v.y1 <= c.y1;
+    // Only a layer's content changed (map tiles arriving): while the view is still covered, re-render at most every
+    // LAYER_RERENDER_MS (and not while the camera moves), so a burst of tiles costs one render, not one each.
+    if (!sameKey && inside && cache.base === baseKey()) {
+      const wait = LAYER_RERENDER_MS - (performance.now() - cache.t);
+      if (moving || gestureZoom || wait > 0) {
+        sameKey = true;
+        clearTimeout(cache.later);
+        cache.later = setTimeout(requestDraw, Math.max(16, wait));
+      }
+    }
+    const covers = sameKey && inside;
     const ratio = c ? cam.scale / c.s : 1;
     // Re-render when the cache misses the view, when the zoom has settled, or when a zoom-in gets too blurry.
     // A pinch counts as moving: the scale changes every pointer event, and re-rendering each one would stall.
     const settling = moving || gestureZoom;
-    if (!covers || (!settling && Math.abs(ratio - 1) > 1e-3) || ratio > 2) {
+    // A zoom gesture in progress (wheel notches less than ZOOM_IDLE_MS apart, or a pinch): show the scaled cache over
+    // the backdrop and render sharp once it ends, instead of a full render for every step.
+    const zooming = gestureZoom || performance.now() < zoomUntil;
+    const hold = zooming && c && sameKey && ratio < 3 && ratio > 1 / 3;
+    if (!hold && (!covers || (!settling && Math.abs(ratio - 1) > 1e-3) || ratio > 2)) {
       // A pure pan (same layer, same zoom) that ran off an edge: lead the new cache in that direction.
       const pan = sameKey && cam.scale === c.s && !gestureZoom
         ? [v.x0 < c.x0 ? -1 : v.x1 > c.x1 ? 1 : 0, v.y0 < c.y0 ? -1 : v.y1 > c.y1 ? 1 : 0] : null;
       renderStatic(pan);
-      if (!settling) scheduleWarm();
+      if (!settling) { scheduleWarm(); scheduleBackdrop(); }
     }
 
     const vp = cache.vp;
@@ -242,11 +308,20 @@ async function main() {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.imageSmoothingEnabled = true;
+    // the backdrop (a wider, coarser render) under the main cache: what a zoom-out uncovers before the sharp render
+    if (backdrop.vp && (k < 1 || !covers)) {
+      const b = backdrop.vp, kb = cam.scale / b.s;
+      const [bx, by] = cam.toScreen(b.x0, b.y0);
+      ctx.drawImage(backdrop.cv, bx, by, b.cssW * kb, b.cssH * kb);
+    }
     const [dx, dy] = cam.toScreen(vp.x0, vp.y0);
     ctx.drawImage(cache.cv, dx, dy, vp.cssW * k, vp.cssH * k);
 
     const s = cam.scale;
     ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (cam.w / 2 - cam.x * s), dpr * (cam.h / 2 - cam.y * s));
+    // the real geography is shown (ext/geo): selection, hover and banners use real places, not hexes
+    state.realGeo = !!app.realGeo?.active(w.grid.R * s);
+    if (state.realGeo && (state.selectedState != null || state.highlight?.states?.size)) app.realGeo.needProvinces?.();
     drawOverlay(ctx, cam, w, state);
     if (state.highlight) drawHighlight(ctx, cam, w, state, { resourceHits: cache.hits.resources, items: resources?.items, cityById });
     if (overlays.length) drawOverlays(ctx, cam, overlays, app, { dpr, zMax: 100 });
@@ -452,7 +527,36 @@ async function main() {
 
   function focusCity(city) {
     const s = Math.min(cam.maxScale, Math.max(cam.scale, 0.8));
-    flyToVisible(w.grid.cx(city.cell), w.grid.cy(city.cell), s);
+    // on the real map, to the city's real downtown point; on the hex map, to its hex
+    const real = app.realGeo?.active(w.grid.R * s) && Number.isFinite(city.x);
+    flyToVisible(real ? city.x : w.grid.cx(city.cell), real ? city.y : w.grid.cy(city.cell), s);
+  }
+
+  // What is under the pointer on the real map: the city whose real tiles hold the point, the province whose real
+  // outline does (provinces.json); on the hex map (or before those are loaded), the hex's city and owner.
+  const pointProbe = document.createElement("canvas").getContext("2d");
+  const realNow = () => !!app.realGeo?.active(w.grid.R * cam.scale);
+  function cityUnder(mx, my, cell) {
+    if (!realNow() || !w.realCityTiles) return w.cityByCell.get(cell) || null;
+    const [x, y] = cam.toWorld(mx, my);
+    for (const c of cities) {
+      const ct = w.realCityTiles[c.id];
+      if (!ct) continue;
+      const h = ct.tile_km / 2;
+      for (const t of ct.tiles) if (Math.abs(x - t.x) <= h && Math.abs(y - t.y) <= h) return c;
+    }
+    return null;
+  }
+  function ownerUnder(mx, my, cell) {
+    const hex = cell >= 0 ? w.raw.owner[cell] : -1;
+    if (!realNow() || !w.provincePaths) return hex;
+    const [x, y] = cam.toWorld(mx, my);
+    const states = w.raw.states;
+    for (let i = 0; i < states.length; i++) {
+      const p = w.provincePaths[states[i].abbr];
+      if (p && pointProbe.isPointInPath(p, x, y)) return i;
+    }
+    return -1;
   }
 
   const stateBoxes = new Map();
@@ -942,6 +1046,7 @@ async function main() {
   let pendingTap = 0;
 
   function hover(mx, my) {
+    app.realGeo?.needProvinces?.(); // the real province outlines, for picking (loaded once)
     const city = hitCity(mx, my);
     const cell = cellAt(mx, my);
     if (cell !== state.hoverCell) {
@@ -961,7 +1066,7 @@ async function main() {
     else if (tip != null && tip !== "") showHtmlTooltip(mx, my, tip);
     else if (cell >= 0) showCellTooltip(mx, my, w, cell, state.lens, state.showResources);
     else hideTooltip();
-    if (events.has("hover")) emitHover(cell, city || w.cityByCell.get(cell) || null, hitResource(mx, my), mx, my, lh);
+    if (events.has("hover")) emitHover(cell, city || cityUnder(mx, my, cell), hitResource(mx, my), mx, my, lh);
   }
 
   canvas.addEventListener("pointerdown", (e) => {
@@ -1032,8 +1137,8 @@ async function main() {
     const cell = cellAt(mx, my);
     const banner = hitCity(mx, my);
     const lh = banner ? null : hitLayer(mx, my); // a layer's site wins over the city tile under it, not its banner
-    const city = banner || w.cityByCell.get(cell);
-    const owner = cell >= 0 ? w.raw.owner[cell] : -1;
+    const city = banner || cityUnder(mx, my, cell);
+    const owner = ownerUnder(mx, my, cell);
     const resource = hitResource(mx, my);
     clearTimeout(pendingTap);
     pendingTap = setTimeout(() => {
@@ -1081,6 +1186,9 @@ async function main() {
   });
   canvas.addEventListener("wheel", (e) => {
     e.preventDefault();
+    zoomUntil = performance.now() + ZOOM_IDLE_MS;
+    clearTimeout(zoomEnd);
+    zoomEnd = setTimeout(requestDraw, ZOOM_IDLE_MS + 20); // the sharp render once the notches stop
     const delta = e.deltaMode === 1 ? e.deltaY * 30 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
     cam.zoomBy(e.clientX, e.clientY, Math.exp(-Math.max(-300, Math.min(300, delta)) * 0.0022));
     moved();
@@ -1163,6 +1271,7 @@ async function main() {
     if (!dataLoads.has(name)) {
       dataLoads.set(name, loadJSON(name, true).then((d) => {
         if (d == null) dataLoads.delete(name); // a failed or missing optional file can be asked for again later
+        else decodeLines(d);
         app.data[name] = d ?? null;
         events.emit("data", { name, data: app.data[name] });
         return app.data[name];
@@ -1199,6 +1308,8 @@ async function main() {
     requestDraw,
     // the resource icons the last static render drew: [{item, x, y (km), r (css px)}] (ambient smoke anchors here)
     resourceHits: () => cache.hits.resources || [],
+    // the city banners the last frame drew: [{x, y, w, h (css px), city}] (the Places overlay keeps its names off them)
+    bannerHits: () => hits || [],
     invalidate() { cache.key = null; invalidateHighlight(); requestDraw(); },
     registerOverlay(o) {
       if (!o || typeof o.draw !== "function") throw new Error("registerOverlay({id, z, space, draw})");
@@ -1285,6 +1396,7 @@ async function main() {
   dock.render(null, null);
   url.applyCurrent(true); // after the home fit, so "at" zoom is relative to it
   document.getElementById("loading").remove();
+  globalThis.__t = { ...(globalThis.__t || {}), firstFrame: performance.now() };
   // Small optional map-layer files load once the first frame is on screen (extensions can await app.loadData).
   // (A timer backs up the frame callback, which never fires while the page is in a background tab.)
   let eagerKicked = false;
@@ -1300,5 +1412,5 @@ main().catch((err) => {
   const el = document.getElementById("loading");
   if (!el) return;
   el.classList.add("error");
-  el.textContent = `Could not load the map data (${err.message}). Run "uv run python -m pipeline all" and serve web/ over HTTP.`;
+  el.textContent = `Could not load the map data (${err.message}). Run "uv run python -m pipeline all" and serve static/ over HTTP.`;
 });

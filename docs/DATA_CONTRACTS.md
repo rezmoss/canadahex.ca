@@ -9,10 +9,10 @@
 > names for the Canadian Disaster Database blocks. Units are metric (`tons_k` = thousand tonnes, `tkm_m` = million
 > tonne-km, km, km², hectares).
 
-The pipeline (Python) and the browser (web/js) agree on these files in `web/data/`. Change a contract here first, then on
+The pipeline (Python) and the browser (static/js) agree on these files in `static/data/`. Change a contract here first, then on
 both sides. All coordinates are **map km**: Albers equal-area (standard parallels 50° and 70° N, origin 40° N 96° W),
 origin top-left, y **down** (see `pipeline/core/geo.py`). Per-cell arrays have length `grid.cols * grid.rows`, with index
-`row * cols + col` (pointy-top, odd-r layout, see `pipeline/core/hexgrid.py` ⇄ `web/js/hex.js`). `null` always means
+`row * cols + col` (pointy-top, odd-r layout, see `pipeline/core/hexgrid.py` ⇄ `static/js/hex.js`). `null` always means
 "no data". Never write `0` as a stand-in for "unknown".
 
 ## Pipeline conventions
@@ -93,8 +93,21 @@ origin top-left, y **down** (see `pipeline/core/geo.py`). Per-cell arrays have l
   "rivers":   [{"name": "St. Lawrence", "rank": 2, "pts": [x0, y0, x1, y1, ...]}]   // Natural Earth rank <= 8, clipped to
                                                                                     // the map (US rivers inside it too);
                                                                                     // name may be null
+  "channels": {      // straits narrower than a hex, drawn along hex edges (render/art/water.js drawChannels)
+    "edges":   [int],  // flat [cell, d, cell, d, ...]: the edge from corner d to d+1 of cell (d: 0 E … 5 NE, hex.js),
+                       // listed once, from the lower-numbered of its two cells. Both cells are land and keep their
+                       // owner, water, county and cover: only the drawing shows water there
+    "islands": [{"id": "vancouver_island", "name": "Vancouver Island", "cells": [int], "edges": int}],  // islands.json
+                       // "large" islands found in the outlines: their land hexes and how many edges cut them off
+    "skipped": [{"id": "cape_breton", "name": "Cape Breton Island", "reason": "..."}]  // outline joined to other land
+  }
 }
 ```
+
+**Channels.** A large island (islands.json `kind: "large"`) is found in the Statistics Canada outlines from its point
+(the ring holding it, its part in the neighbouring territory, and the rings inside it). A land hex is the island's when
+more of its sample points (4 km lattice) fall on the island than on other land; every edge between such a hex and a hex
+of other land (Canadian or foreign) is a channel. `tables.notes.channels` says so for the Almanac.
 
 Cover ids (fixed; `pipeline/check.py` `COVER_KEYS`): 0 none · 1 forest_deciduous · 2 forest_evergreen · 3 forest_mixed ·
 4 scrub · 5 grassland · 6 pasture · 7 cropland · 8 wetland · 9 urban · 10 barren · 11 ice · 12 tundra.
@@ -134,7 +147,10 @@ A list of the 152 CMAs (41) and CAs (111) that have 2021 Census data, sorted by 
   "name": "Toronto", "full": "Toronto (CMA)",   // name: first part of the census name ("Ottawa - Gatineau" → "Ottawa")
   "states": ["ON"], "metro": true, "capital": false,   // capital: the national capital (Ottawa – Gatineau, 505)
   "x": 3843.5, "y": 4427.3,       // centre of the largest 2021 population centre inside the CMA/CA (map km)
-  "cell": 16019,                  // land cell (owner >= 0), unique per city where possible; banners anchor here
+  "cell": 16019,                  // land cell (owner >= 0), unique per city where possible; banners anchor here.
+                                  // A city whose hex a bigger one holds moves to a free neighbouring hex whose
+                                  // centre is within 40 km of it (cities.py MOVE_MAX_KM), else shares the hex: then
+                                  // the bigger city's tile is drawn there and this city's banner stands at its x, y
   "population": 6202225, "employed": 2903480,          // 2021 Census; employed labour force 15+
   "yields": {"food": 9400, "production": 437715, "gold": 522379000000, "science": 476315, "culture": 39445},  // any may be null
   "jobs": {"agriculture": 9400, "mining": 4190, "...": null},   // employed residents by NAICS 2017 sector
@@ -344,7 +360,7 @@ self-reported religion, not attendance or belief strength; "largest" can mean a 
 * `wildfire`: share of each division's land burned at least once in the NBAC window (disasters.json
   `wildfire.window`, now 2015–2025; a reburn counts once), 4 decimals. A hex is a weighted mean of its divisions'
   shares; the `description` states the weighting.
-* Icons fall back to the emoji until `web/js/icons.js` has them: `l-faith` 🕍, `l-faith-tradition` ⛪, `l-disasters`
+* Icons fall back to the emoji until `static/js/icons.js` has them: `l-faith` 🕍, `l-faith-tradition` ⛪, `l-disasters`
   🌪️ (Disasters) and 🔥 (Wildfire). Groups `faith` and `hazards` sit between `life` and `land`.
 
 ## resources.json
@@ -356,7 +372,9 @@ self-reported religion, not attendance or belief strength; "largest" can mean a 
              "unit": "MW", "description": "...", "source": "nrcan_energy"}],    // in rank order, only types present
   "items": [{"type": "nuclear", "name": "Darlington", "x": 3902.0, "y": 4401.8, "cell": 15885,
              "value": 3740, "detail": "Ontario Power Generation Inc, Hampton, ON (NACEI 2017)",
-             "state": "ON", "cbsa": "532"}],
+             "state": "ON", "cbsa": "532"}],   // x, y = its real point, where the map draws it (a shore plant
+             // or offshore field may lie on the water off its land `cell`, which holds it for counts and lenses; one
+             // beyond the map's edge is put at the edge toward it, with "edge_km" = how far it really is beyond)
   "summary": {...},
   "vintage": {"power": "NRCan NACEI power plants, data as of 2017 (rows dated 2000–2017)",
               "mines": "NRCan map 900A, 75th edition, 2025"},
@@ -465,6 +483,16 @@ a `check(web_dir)` (see Pipeline conventions). Shared rules:
 routes: [{from, to, net, forward, back, kind: "intra"|"inter"|"mixed", dist_km, rank}], cities: {id: {in, out, net}}}`.
 `from`/`to` are cities.json ids; `net = forward − back > 0`; `kind` is "mixed" when a city spans two provinces.
 
+### towns.json (eager, small)
+
+`build/towns.py`, from `statcan_boundaries` (population centre outlines) and `statcan_popctr` (table 98-10-0011):
+`{version, vintage, year: 2021, rule, sources, towns: [{id (PCUID), name, prov: [abbr, …] (main part first), size:
+"small"|"medium"|"large" (PCCLASS), pop, pop16, land_km2, x, y, cell, rx?, ry?, cma, cma_name, cma_is_city, city}]}`,
+biggest first. `x, y` is a point inside the centre's largest part; when its hex is water (`owner < 0`) the place is
+drawn on the nearest land hex toward it and `rx, ry` keep the real point, so `cell` is always a land cell. `cma` = the
+CMA/CA id whose outline holds the point (null outside every CMA/CA); `city` = the cities.json id whose banner stands on
+this centre (the Places layer doesn't repeat it). Loaded by the Places extension at start (search lists the places).
+
 ### energy_lines.json (on demand)
 
 `build/energy_lines.py`, from CanVec 1:250 000: `{version, vintage, mapped: [y0, y1], note, pipelines: [{product,
@@ -498,9 +526,140 @@ model, rotor_m, hub_m, x, y}], turbine_columns: ["x", "y", "farm"], turbines: [[
 
 ### infrastructure.json road_lines
 
-`road_lines: [[class, name|null, [x, y, x, y, …]]]`: Natural Earth 1:10m roads in Canada as real lines (km, simplified to
-0.4 km), class 0 freeway / Trans-Canada, 1 major highway, plus a short class-1 spur from each city's real position on a
-road to its tile at the hex centre. The map draws these; `roads` (hex links) stays for older consumers.
+`road_lines: [[class, name|null, [x, y, x, y, …]]]`: National Road Network (NRN) roads as real lines (km), joined into
+lines between real junctions and simplified to 0.1 km with every junction pinned: two lines that meet in reality share
+exactly the same end coordinates. Class 0 freeway / expressway / Trans-Canada, 1 other numbered highway; plus a short
+class-1 spur from each city's real position on a road to its tile at the hex centre. `name` is `Hwy 401`, `A-20`
+(Québec autoroutes) or the road's own name. The map draws these; `roads` (hex links) stays for older consumers.
+
+`ferry_lines: [[name|null, [x, y, …]]]`: NRN ferry connections (km, simplified to 0.1 km). Drawn as sea lanes, never
+part of the road traffic graph.
+
+### roads.json (loaded after the first frame)
+
+Its line lists (`road_lines`, `ferry_lines`, `rail_lines`) are stored compactly: `line_encoding: "delta"`, `unit_km:
+0.01`, each line's last item `[x0, y0, dx1, dy1, …]` in integers of 10 m (first point absolute, then differences).
+`loadData` in main.js (and `decode_roads` in pipeline/build/infrastructure.py) turn them back into flat map-km lists,
+so every reader sees `[x, y, …]` km as before. `stations` are drawn by ext/transit (from the region zoom).
+
+The real lines are too big for the eager infrastructure.json, which keeps only the hex links (`roads`, `rail`).
+`{version, vintage, vintage_rail, sources, rule, rule_rail, road_classes, rail_tiers, road_lines, ferry_lines,
+rail_lines, stations}`:
+
+* `road_lines` (above): classes 0 Trans-Canada & freeway, 1 major highway (the province's main series), 2 secondary
+  highway (its secondary series, drawn from a closer zoom). A dead end of the highway subset is continued by the real
+  roads that join it to the rest within 12 km (ramps, town streets, border joins), drawn in its class. The two
+  carriageways of a divided highway are moved onto their centreline. `pipeline check` FAILs nothing but WARNs if a
+  city does not reach the main network (by road, or road and ferry).
+* `rail_lines: [[tier, null, [x, y, …]]]`: NRWN operational main and connecting track, 0 main line (CN, CPKC or a
+  passenger service), 1 other; double track moved onto its centreline. Trains run on these.
+* `stations: [{name, x, y, services: [str]}]`: NRWN passenger (and mixed) stations.
+
+### road_tiles.json and data/rt/ (loaded at close zooms)
+
+`road_tiles.json`: `{version, vintage, sources, rule, classes, tile_km: 100, unit_km: 0.01, dir: "rt", tiles:
+{"tx_ty": [x0, y0, x1, y1, lines, hash]}}`. Each tile `data/rt/<tx>_<ty>.json` is `{"lines": [[class, x0, y0, dx1,
+dy1, …]]}` in integer 10 m units (first point absolute, then deltas). Classes: 0 arterial and ramps, 1 collector, 2
+resource / winter road, 3 gravel road. A line is filed under the tile holding its first point; the tile box covers its
+lines whole. The packager leaves data/rt/ out of `window.__v`: the browser adds `?v=<hash>` from the index.
+
+### geo_tiles.json and data/geo/ (loaded from the region zooms)
+
+`geo_tiles.json`: `{version, vintage, sources: ["canvec_geo"], rule, unit_km: 0.01, dir: "geo", levels: [{id, tile_km,
+min_rpx, tiles: {"tx_ty": [bytes, hash]}}]}`. Three levels: `g0` (400 km tiles, from `min_rpx` 10), `g1` (200 km, 28),
+`g2` (100 km, 70, full CanVec 1:1M detail); each simplifies whole rings first, drops lakes and islets too small for its
+zoom, then cuts everything at its tile edges (`pipeline/core/polyclip.py`). A tile `data/geo/<level>/<tx>_<ty>.json`
+is `{"o": [ring…], "l": [[perm, ring…]], "i": [ring…], "r": [[rank, line…]], "b": [[kind, line…]]}`, every ring or line in integer
+10 m units (first point absolute, then deltas; rings closed implicitly):
+- `o`: the ocean, filled non-zero (islands are holes running the other way); its edges are the coastline.
+- `l`: lakes and wide rivers (perm 1, or 0 for intermittent).
+- `i`: islands in lakes and rivers (CanVec keeps them apart from the water: Montréal, Laval, the Thousand Islands),
+  painted back as land over the lakes.
+- `r`: rivers, rank 0 major (CanVec map selection "Sparse"), 1 named, 2 other.
+- `b`: borders, kind 0 international, 1 provincial or territorial, 2 US state.
+Level `g3` (city zoom, from `min_rpx` 220) has the same 100 km grid as `g2` but only around the 152 cities; its
+level entry carries `cut_km: 2` and `fallback: "g2"`: inside the cities' boxes its lakes, islands and rivers are the
+1:50,000 NHN ones (big lakes stay from g2), and where it has no tile the browser uses g2's. Around a coastal city the
+sea is CanVec's 1:50,000 too (source `canvec_coast`): in the `cut_km` cells where it has Ocean polygons, g2's `o` is
+left out and the tile carries `of` (the sea's rings, filled like `o` but never stroked: CanVec cuts its polygons along
+the map-sheet lines) and `oc` (the coast as lines `x0, y0, dx1, dy1, …`, the polygons' edges without those cuts).
+Edges along any `cut_km` grid line are cuts too. Edges whose two ends lie on the same tile edge are cuts, not shore: the browser leaves them out of the shore stroke.
+A tile missing from the index is plain land. Like data/rt/, data/geo/ is left out of `window.__v`; the browser adds
+`?v=<hash>`.
+
+### city_tiles_us.json (loaded with city_tiles.json)
+
+`city_tiles_us.json`: `{version, rule, sources: ["us_border"], cities: {"us<UACE>": {name, us: true, pop: 0, tile_km,
+centre?, tiles: [{x, y, t, land, built, urban, street_km, mask, bmask, rot}]}}}`: the American side of the border
+cities, in city_tiles.json's format so the browser merges them into its cities. Squares of 2 or 4 km on the 2020 US
+Census urban areas within about 20 km of a Canadian city's box, never over a Canadian city's built cells; no dwelling
+counts: `t` comes from `street_km`, the km of TIGER/Line streets per km² of built land (24+ dense, 15+ residential,
+else suburban); the tile holding the curated downtown `centre` is `downtown`.
+
+Level g3 of geo_tiles also carries `f` (waterfall crests as lines, the water dropping to the line's right: the NHN's
+falls, and across the border OpenStreetMap's, source `osm_falls`) and `rp` (rapids rings, NHN), drawn at the city
+zooms by render/art/falls.js.
+
+### city_streets.json and data/cs/ (loaded at the city zooms)
+
+`city_streets.json`: `{version, vintage, sources: ["nrn_streets"], rule, tile_km: 10, unit_km: 0.002, dir: "cs", tiles:
+{"tx_ty": [x0, y0, x1, y1, streets, hash]}}`. Each tile `data/cs/<tx>_<ty>.json` is `{"lines": [[x0, y0, dx1, dy1,
+…]], "major"?: [[…]]}` in integer 2 m units (first point absolute, then deltas): the National Road Network's local streets ("Local /
+Street", "Local / Strata", "Local / Unknown") that start inside a city's box, simplified to 4 m. A street is filed
+under the tile holding its first point; the tile box covers it whole. At the closest zooms (building lots of 120 m
+and less) the city layer draws these streets and stands its buildings along them and along the arterials and
+collectors of road_tiles; a city with no tiles here keeps the drawn street grid. Across the border the streets are
+TIGER/Line's (us_border): local ones in `lines`, primary and secondary roads in `major` (drawn wider; buildings keep
+off them). Left out of `window.__v` like
+data/rt/; the browser adds `?v=<hash>`.
+
+### landmark_points.json (loaded at start)
+
+`landmark_points.json`: `{version, sources: ["landmark_points"], points: {city id: [x, y, landmark]}, centres: {city
+id: [x, y]}}` in map km, from the curated `pipeline/sources/curated/landmark_points.json` (latitude and longitude).
+`points`: the real point of the city's landmark picture (ext/landmarks), drawn there at the city zooms when it lies
+within one tile of the city's tiles; a city without one keeps it on its downtown tile. `centres`: the downtown core
+(city hall or main business street), around which the towers crowd (2.5 km); a city without one has them around its
+downtown tile. A city with a downtown tile but no curated centre takes the gazetteer's (CGNDB) point for its name.
+`famous`: `[[x, y, name, sprite]]`, other well-known buildings (Toronto City Hall, BC Place …) drawn as their pictures
+(`static/img/sprites/city/<sprite>.webp`) at their real points, with their names.
+
+### land_tiles.json and data/land/ (loaded from the region zooms, terrain view)
+
+`land_tiles.json`: `{version, vintage, sources: ["landcover", "mrdem"], rule, tile_px: 256, dir: "land", levels:
+[{id, px_km, tile_km, min_rpx, tiles: {"tx_ty": [bytes, hash]}}]}`. Two levels: `l0` (4 km pixels, 1,024 km tiles,
+from `min_rpx` 10) and `l1` (1 km pixels, 256 km tiles, from 22). A tile `data/land/<level>/<tx>_<ty>.png` is a 256 ×
+256 RGBA image covering map km [tx·tile_km, (tx+1)·tile_km) × [ty·tile_km, (ty+1)·tile_km): land-cover colours (the
+world.json cover table) blended softly between classes, high ground paler, hill shading from MRDEM lit from the
+north-west. Open water takes the nearest land colour (the vector water of geo_tiles paints over it); pixels far from
+Canadian land are transparent. Tiles with no land are left out of the index.
+
+### city_tiles.json (loaded at start; drawn from the region zooms)
+
+`city_tiles.json`: `{version, rule, types: [{id, name, rule}], sources, cities: {city id: {name, pc, pc_name, pop,
+built_km2, tile_km, tiles: [{x, y, t, dw, land, built, urban, den, rot, mask, airport?, ap_xy?, port?}]}}}`. Every
+city of cities.json, matched to its 2021 population centre; 1–20 square tiles of `tile_km` (2, 4 or 8) on one
+nationwide grid, centred at `x, y` (map km). `t` is a `types` id (downtown, airport, port, dense, residential,
+suburban, industrial, open); `dw` dwellings (ISED pseudo-households), `den` per km² of land, `land` / `built` / `urban`
+shares of the square (land: not the ocean or a lake of geo_tiles; built: inside the population centre and on land;
+urban: built-up land cover), `rot` the real street grid's direction in degrees (-45..45, from the regional roads),
+`mask` 16 × 16 land cells (64 hex digits, row by row, high bit west), `ap_xy` the real position of the airport inside.
+`pipeline check` warns when a city got fewer tiles than its rule (its built-up area ran out).
+
+### places.json (loaded after the first frame) and provinces.json (on the first province selection)
+
+`places.json`: `{version, rule, sources, columns, kinds, kept_cgndb, places: [[…]]}` with columns `id, name, kind,
+pop, src, x, y, prov, term, road, city`: every population centre (id `pc<PCUID>`) and every CGNDB place the rule keeps
+(id = CGNDB id), at its real point (map km), largest first. `kind` 0 town (1,000+), 1 village (200–999), 2 hamlet
+(< 200 or unknown), 3 reserve; `src` "pc" population centre, "csd" census subdivision, "dpl" designated place, "est"
+estimate from dwellings within 1.5 km (2.4 per dwelling), null unknown (not published); `road` 1 road within 3 km, 2
+winter road only, 0 none; `city` the city or town (city_tiles key) whose tiles the place lies in. `pipeline check`
+fails if a population centre is missing.
+
+`provinces.json`: `{version, sources, rule, provinces: {abbr: [ring…]}}`, rings flat `[x, y, …]` map km, simplified to
+1.5 km: the real outline of the selected province.
+
+`city_tiles.json` also holds every other population centre of 1,000+ as a town, keyed `pc<PCUID>`.
 
 ### activity.json (on demand)
 
@@ -518,7 +677,7 @@ tile's mix of houses, mid-rise and towers. nation.json carries Canada's `exports
 
 ### i18n/fr.json
 
-English UI string (numbers as `{0}`, `{1}` …, tokenized only between non-letters) → French. Used by `web/js/i18n.js`.
+English UI string (numbers as `{0}`, `{1}` …, tokenized only between non-letters) → French. Used by `static/js/i18n.js`.
 
 ### citizens.json (lazy)
 
@@ -718,6 +877,16 @@ Tile improvements: roads and rail rasterised onto hex links (no polylines), plus
 * A site's `cell` is the Canadian land cell at its point, else the nearest within 2 hexes; `x`/`y` stay the true position
   (a port's may be on water). `county` = that cell's census division; `cbsa` = the city whose 2021 CMA/CA boundary holds
   the point, else the city whose footprint holds the cell; `state` = the province the source lists, else the cell owner.
+
+**Where sites are drawn** (ports, airports, military installations, wonders: ext/layers/model.js `place`): at their
+real `x, y`, over a city tile too; the city's busiest airport is also built into the tile as its runway (its glyph is
+left out zoomed in only when the tile really paints it). Sites whose glyphs would overlap even at the closest zoom are
+spread apart just enough that every one is drawn there.
+
+**On a drawn island.** A port or airport whose real point lies on a small island that islands.json draws enlarged in
+the water (Billy Bishop on the Toronto Islands) also has `island` (islands.json id), `island_name`, `ix, iy` (the same
+point of the drawn shape: island anchor + `shape.k` × offset from its real centroid) and `icell` (the hex under it); the
+Places/sites layer draws it there. `x, y, cell` stay the real ones.
 
 ### trade.json (eager)
 
@@ -980,7 +1149,7 @@ one per registered source (21 today: `canada_ports`, `cdd`, `clss_parks`, `crc_c
 `process()` used (`_files`), or every manifest entry if the source didn't say. A file saved by `download_prefix()` has a
 `partial` note in the manifest, and its `sha256`/`bytes` describe the saved part.
 
-## Browser module boundaries (web/js)
+## Browser module boundaries (static/js)
 
 * `world.js`: `prepareWorld(world, cities, extras) → w` with `w.grid`, `w.raw`, `w.stateColor[]`, `w.cityByCell: Map<cell, city>`;
   `applyLens(w, lens, band = null)` sets `w.colors`/`w.rgb`; exports `WATER = -1`, `FOREIGN = -2`.
@@ -997,7 +1166,7 @@ one per registered source (21 today: `canada_ports`, `cdd`, `clss_parks`, `crc_c
 
 ## Browser extension API (window.__app; main.js "extension API", app/api.js)
 
-Extensions live in `web/js/ext/<name>/index.js` and export `install(app)`; `ext/index.js` loads `cityView`, `advisors` and
+Extensions live in `static/js/ext/<name>/index.js` and export `install(app)`; `ext/index.js` loads `cityView`, `advisors` and
 `layers` (roads, rail, forts, ports, airports, wonders and trade routes). The API:
 
 **Data.**
@@ -1042,6 +1211,10 @@ off();   // or app.unregisterStaticLayer("roads" | layer)
   render at typical zooms (time it with `drawStatic(..., {layers: app.staticLayers(), timings: T})`: it reports
   `layer:<id>`); precompute geometry once (not per draw); cull to `vp`.
 * `app.staticLayers()` lists the registered layers; `app.hitLayer(mx, my)` (screen css px) → `{layer: id, item} | null`.
+* `app.bannerHits()` → the city banners the last frame drew, `[{x, y, w, h (screen css px), city}]`: a screen overlay
+  at z ≥ 100 (drawn after the banners) can keep its labels off them (the Places extension does).
+* `app.search.addEntries([{name, full?, sub, pop, kind?, pick()}])` adds results to the top-bar search; choosing one
+  calls its `pick()` (the Places extension adds the towns and villages).
 
 **Hover and click.** The hover tooltip asks the layers (highest z first, only those drawn at the current zoom) after the
 city banners: the first non-null `hit()` wins and its `tooltip(item)` is shown (the cell tooltip otherwise). The
@@ -1082,7 +1255,7 @@ hash), e.g. an advisor's "show roads, rail and forts" button; false if no toggle
 
 **Who reads which fields.** The advisors read every counties.json column after `cell`, military.json `states`, districts.json
 `cities` and `counties`, and citizens.json `cities`; the City View reads citizens.json, districts.json, military.json
-`cities`, trade.json zones and infrastructure.json `cbsa`. Update `web/js/ext/advisors` and `web/js/ext/cityView`
+`cities`, trade.json zones and infrastructure.json `cbsa`. Update `static/js/ext/advisors` and `static/js/ext/cityView`
 when renaming a field in those files.
 
 **Lenses.** Legend ticks print numbers only (plus short units: %, $, min, /km²); a longer `unit` is printed once under

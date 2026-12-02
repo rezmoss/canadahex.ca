@@ -8,6 +8,7 @@
 import { birdStyle, bob, drawBird, drawQuad, leap, quadFor, roll, splash, whale } from "./draw.js";
 import { esc } from "../../format.js";
 import { LANG, t as tr } from "../../i18n.js";
+import { asset } from "../../assets.js";
 
 const FPS = 30;
 const TAU = Math.PI * 2;
@@ -42,23 +43,23 @@ function antlersOf(motif, male, month) {
   return male && month >= 4 ? "full" : null;
 }
 
-// Painted sprites (web/img/sprites/wildlife, facing right; drawn at this width in css px at the base zoom).
+// Painted sprites (static/img/sprites/wildlife, facing right; drawn at this width in css px at the base zoom).
 const SPRITE_W = { moose: 46, moose_cow: 42, elk: 42, elk_cow: 38, caribou: 38, white_tailed_deer: 32, deer_doe: 30, mule_deer: 32,
   bison: 44, black_bear: 36, grizzly: 40, polar_bear: 42, wolf: 32, coyote: 28, red_fox: 24, arctic_fox: 22, arctic_fox_summer: 22,
   beaver: 20, mountain_goat: 30, bighorn: 30, muskox: 36, lynx: 26, raccoon: 20,
   orca: 40, dolphin: 24, salmon: 15, beluga: 30, narwhal: 34, minke: 40, humpback: 54, humpback_tail: 24, fin: 62, right: 50,
   gray: 48, bowhead: 52, seal: 11, walrus: 17, otter: 20 };
 const IMG = new Map();
-// 4-frame walk cycles (web/img/sprites/wildlife/anim/<name>.webp: frames side by side), painted like the stills.
+// 4-frame walk cycles (static/img/sprites/wildlife/anim/<name>.webp: frames side by side), painted like the stills.
 const ANIM = new Map();
 function anim(name) {
   let im = ANIM.get(name);
-  if (!im) { im = new Image(); im.decoding = "async"; im.onerror = () => { im.failed = true; }; im.src = new URL(`../../../img/sprites/wildlife/anim/${name}.webp`, import.meta.url).href; ANIM.set(name, im); }
+  if (!im) { im = new Image(); im.decoding = "async"; im.onerror = () => { im.failed = true; }; im.src = asset(`img/sprites/wildlife/anim/${name}.webp`); ANIM.set(name, im); }
   return im.complete && im.naturalWidth ? im : null;
 }
 function sprite(name) {
   let im = IMG.get(name);
-  if (!im) { im = new Image(); im.decoding = "async"; im.src = new URL(`../../../img/sprites/wildlife/${name}.webp`, import.meta.url).href; IMG.set(name, im); }
+  if (!im) { im = new Image(); im.decoding = "async"; im.src = asset(`img/sprites/wildlife/${name}.webp`); IMG.set(name, im); }
   return im.complete && im.naturalWidth ? im : null;
 }
 // Which picture: females and young bulls without antlers get the antlerless one; the arctic fox's summer coat.
@@ -155,8 +156,27 @@ export function install(app) {
     const sp = data.species[pickE[0]];
     const m = MARINE[sp.motif];
     if (m && sp.habitat === "sea" && m.kind !== "bob" && !openWater(cell)) return; // a whale needs room: not by the shore
-    const x = grid.cx(cell) + (Math.random() - 0.5) * R * 0.9, y = grid.cy(cell) + (Math.random() - 0.5) * R * 0.9;
-    const a = { sp, cell, records: pickE[1], x, y, age: 0, dir: Math.random() < 0.5 ? 1 : -1, seed: Math.random(), born: now };
+    // On the real map an animal needs a real spot of its kind: land animals on land, swimmers, seals, whales and fish
+    // in the sea or a lake (a whale with room around it); a few tries inside its hex, else none this time.
+    const realMap = !!app.realGeo?.active(R * app.cam.scale);
+    const swims = sp.habitat === "sea" || (MARINE[sp.motif] && sp.group !== "bird") || sp.motif === "loon" || sp.motif === "puffin";
+    const flies = !swims && !sp.quad;
+    const good = (x, y) => {
+      if (!realMap || flies) return true;
+      const wet = app.realGeo.isWater(x, y);
+      if (!swims) return !wet;
+      if (!wet) return false;
+      if (m && m.kind !== "bob") return [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dy]) => app.realGeo.isWater(x + dx * R * 0.15, y + dy * R * 0.15));
+      return true;
+    };
+    let x = 0, y = 0, ok = false;
+    for (let t = 0; t < 6 && !ok; t++) {
+      x = grid.cx(cell) + (Math.random() - 0.5) * R * 0.9;
+      y = grid.cy(cell) + (Math.random() - 0.5) * R * 0.9;
+      ok = good(x, y);
+    }
+    if (!ok) return;
+    const a = { sp, cell, records: pickE[1], x, y, age: 0, real: realMap, dir: Math.random() < 0.5 ? 1 : -1, seed: Math.random(), born: now };
     if (sp.quad) { a.mode = "walk"; a.dur = 9 + Math.random() * 4; a.antlers = antlersOf(sp.motif, Math.random() < 0.5, month); }
     else if (MARINE[sp.motif] && sp.group !== "bird") { a.mode = "sea"; a.m = MARINE[sp.motif]; a.dur = a.m.dur; }
     else if (sp.motif === "loon" || sp.motif === "puffin") { a.mode = "swim"; a.dur = 8; }
@@ -223,7 +243,9 @@ export function install(app) {
       if (!held) {
         const nx = a.x + a.dir * (WALK[sp.motif] || 5) * k * dt;
         const nose = grid.cellAt(nx + a.dir * sp.quad.L * k * 0.6, a.y), tail = grid.cellAt(nx - a.dir * sp.quad.L * k * 0.6, a.y);
-        if (nose >= 0 && tail >= 0 && fits(sp, nose) && fits(sp, tail)) a.x = nx; else a.dir = -a.dir; // turn back at the shore
+        const dry = (xx) => !a.real || !app.realGeo?.isWater(xx, a.y); // the real shore, on the real map
+        if (nose >= 0 && tail >= 0 && fits(sp, nose) && fits(sp, tail) && dry(nx + a.dir * sp.quad.L * k * 0.6)) a.x = nx;
+        else a.dir = -a.dir; // turn back at the shore
       }
       ctx.translate(a.x, a.y);
       ctx.scale(a.dir, 1);
@@ -276,7 +298,7 @@ export function install(app) {
     } else if (a.mode === "swim") {
       ctx.translate(a.x, a.y);
       ctx.scale(a.dir, 1);
-      if (owner[a.cell] >= 0) { // on a land hex: a drawn pond stands for the small lakes the 25 km hexes cannot show
+      if (owner[a.cell] >= 0 && !a.real) { // hex map, a land hex: a drawn pond stands for the lakes the hexes cannot show
         ctx.fillStyle = "rgba(80,140,195,.55)";
         ctx.beginPath(); ctx.ellipse(2 * k, 0.6 * k, (sp.motif === "puffin" ? 12 : 9) * k, 3 * k, 0, 0, TAU); ctx.fill();
       }
@@ -293,7 +315,7 @@ export function install(app) {
       const m = a.m;
       ctx.translate(a.x, a.y);
       ctx.scale(a.dir, 1);
-      if (sp.group === "fish" && owner[a.cell] >= 0) { // salmon on a land hex: a river pool under the jumps
+      if (sp.group === "fish" && owner[a.cell] >= 0 && !a.real) { // hex map: salmon on a land hex, a river pool
         ctx.fillStyle = "rgba(90,150,200,.4)";
         ctx.beginPath(); ctx.ellipse(8 * k, 0.5 * k, 24 * k, 3 * k, 0, 0, TAU); ctx.fill();
       }

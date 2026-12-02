@@ -103,14 +103,26 @@ export function install(app) {
         const cell = Math.max(16, clamp(Rpx * 0.12, 16, 46) * 0.8) / s; // keep turbines apart on screen (no rotor overlap)
         const seen = new Set();
         const h = clamp(Rpx * 0.12, 16, 46);
+        const g = app.w.grid;
+        // Every farm in view keeps at least one turbine: one whose turbines all stand on a city tile's buildings (the
+        // tile is schematic: a 43 km hex drawn as a town) or were all thinned out next to another farm's still shows
+        // its turbine farthest from any town centre.
+        const fallback = new Map(); // farm → [x, y, distance from a town centre (Infinity off city tiles)]
+        const shown = new Set();
         for (const [x, y, fi] of data.turbines) {
           if (x < x0 || x > x1 || y < y0 || y > y1) continue;
-          if (app.w.cityByCell.has(app.w.grid.cellAt(x, y))) continue; // the city tile is schematic: none on its buildings
+          const c = g.cellAt(x, y);
+          const d = app.w.cityByCell.has(c) ? Math.hypot(x - g.cx(c), y - g.cy(c)) : Infinity;
+          const cur = fallback.get(fi);
+          if (!cur || d > cur[2]) fallback.set(fi, [x, y, d]);
+          if (d < g.R * 0.62) continue; // on the town's buildings
           const key = `${Math.round(x / cell)},${Math.round(y / cell)}`;
           if (seen.has(key)) continue;
           seen.add(key);
+          shown.add(fi);
           drawn.push({ x, y, h: h * k, farm: fi });
         }
+        for (const [fi, [x, y]] of fallback) if (!shown.has(fi)) drawn.push({ x, y, h: h * k, farm: fi });
         drawn.sort((p, q) => p.y - q.y); // back to front
         for (const d of drawn) turbine(ctx, d.x, d.y, h, t * 1.6 + d.x * 7.1, k);
       }

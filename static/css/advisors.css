@@ -1,4 +1,4 @@
-/* Advisors (web/js/ext/advisors): docked exploration dashboards. Loaded by the extension itself. */
+/* Advisors (static/js/ext/advisors): docked exploration dashboards. Loaded by the extension itself. */
 
 .app-dock.adv-dock { padding: 0; scrollbar-width: thin; scrollbar-color: rgba(201,164,92,.45) transparent; }
 /* Smaller desktops: a narrower dashboard so the whole country still fits beside it. */

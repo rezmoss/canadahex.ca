@@ -27,6 +27,7 @@ const DIR_COS = [0, 1, 2, 3, 4, 5].map((d) => Math.cos((d * Math.PI) / 3));
 const DIR_SIN = [0, 1, 2, 3, 4, 5].map((d) => Math.sin((d * Math.PI) / 3));
 
 export const ROAD_MIN_RPX = 10; // Trans-Canada / freeways and main-line rail from the region view ("mid") in
+export const MINOR_MIN_RPX = 34; // secondary highways (each province's secondary series) once zoomed in further
 export const MAJOR_MIN_RPX = 18; // major highways and secondary rail once hexes are big enough to read them
 export const RAIL2_MIN_RPX = 18;
 const DETAIL_RPX = 30; // cobbles, centre dashes, sleepers
@@ -176,7 +177,11 @@ export function prepareNetwork(w, infra) {
   return {
     roads: Array.isArray(infra?.road_lines) && infra.road_lines.length ? lineTiles(infra.road_lines) : buildPieces(w, roads, [1, 0]),
     roadLines: infra?.road_lines || null,
-    rail: buildPieces(w, rail, [1, 0], railOff),
+    // NRN ferry connections ([name, [x, y, …]]): drawn as dashed sea lanes, never part of the traffic graph
+    ferries: Array.isArray(infra?.ferry_lines) ? lineTiles(infra.ferry_lines.map(([nm, f]) => [0, nm, f])) : [],
+    // real NRWN track (roads.json rail_lines) once loaded; hex links until then
+    rail: Array.isArray(infra?.rail_lines) && infra.rail_lines.length ? lineTiles(infra.rail_lines) : buildPieces(w, rail, [1, 0], railOff),
+    railLines: infra?.rail_lines || null,
     roadLinks,
     counts: { roads: roads.length, rail: rail.length },
   };
@@ -199,7 +204,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 /** Road widths in css px at a zoom (exported for the legend / gallery). */
 export function roadWidths(Rpx) {
-  return { inter: clamp(Rpx * 0.095, 1.7, 24), major: clamp(Rpx * 0.06, 1.1, 15) };
+  return { inter: clamp(Rpx * 0.095, 1.7, 24), major: clamp(Rpx * 0.06, 1.1, 15), minor: clamp(Rpx * 0.04, 0.9, 10) };
 }
 
 /** Paved Trans-Canada and freeways (stone kerbs, pale paving, cobble joints when close) and dirt-track major highways. */
@@ -207,15 +212,36 @@ export function drawRoads(ctx, net, vp, o) {
   if (!net || o.Rpx < ROAD_MIN_RPX) return;
   const s = vp.s, Rpx = o.Rpx;
   const tiles = visibleTiles(net.roads, vp, 2 * (o.Rpx / s));
-  if (!tiles.length) return;
-  const { inter, major } = roadWidths(Rpx);
+  if (!tiles.length && !net.ferries?.length) return;
+  const { inter, major, minor } = roadWidths(Rpx);
   const fade = clamp((Rpx - ROAD_MIN_RPX) / 4, 0.55, 1); // softer while just switched on
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   const a0 = ctx.globalAlpha;
   ctx.globalAlpha = a0 * fade;
+  // Ferries: a white dashed sea lane over a soft dark halo, under the roads they connect.
+  const ferries = net.ferries?.length ? visibleTiles(net.ferries, vp, 2 * (Rpx / s)) : [];
+  if (ferries.length) {
+    const fw = Math.max(1, major * 0.45);
+    ctx.strokeStyle = "rgba(20,40,70,.35)";
+    ctx.lineWidth = (fw + 1.4) / s;
+    strokeAll(ctx, ferries, 0);
+    ctx.strokeStyle = "rgba(250,250,245,.9)";
+    ctx.lineWidth = fw / s;
+    ctx.setLineDash([fw * 3 / s, fw * 2.5 / s]);
+    strokeAll(ctx, ferries, 0);
+    ctx.setLineDash([]);
+  }
   // Asphalt roads on their real courses (Natural Earth): a dark shoulder, grey paving, and a dashed centre line once
   // the road is wide enough; freeways and the Trans-Canada wider, with a yellow centre line.
+  if (Rpx >= MINOR_MIN_RPX) { // secondary highways: a narrow paved road under the main ones
+    ctx.strokeStyle = "rgba(40,40,42,.45)";
+    ctx.lineWidth = (minor + 1.2) / s;
+    strokeAll(ctx, tiles, 2);
+    ctx.strokeStyle = "#8a8c8f";
+    ctx.lineWidth = minor / s;
+    strokeAll(ctx, tiles, 2);
+  }
   if (Rpx >= MAJOR_MIN_RPX) {
     ctx.strokeStyle = "rgba(40,40,42,.55)";
     ctx.lineWidth = (major + 1.6) / s;
@@ -571,8 +597,10 @@ export const TOP_ROUTES = 10; // drawn wider and fully opaque; the rest thinner 
  * (a signed fraction of the chord; positive = north). Exported so an advisor can draw the same geometry.
  *   routeArc(grid, cellA, cellB, bow) → {pts: Float64Array [x,y,…], path: Path2D, ends: [ax, ay, bx, by], len, bbox}
  */
-export function routeArc(grid, ca, cb, bow = 0.16) {
-  let ax = grid.cx(ca), ay = grid.cy(ca), bx = grid.cx(cb), by = grid.cy(cb);
+export function routeArc(grid, ca, cb, bow = 0.16, pointOf = null) {
+  // pointOf(cell) → [x, y]: where an end really is (a city's downtown point); the hex centre by default
+  const P = (c) => (pointOf && pointOf(c)) || [grid.cx(c), grid.cy(c)];
+  let [ax, ay] = P(ca), [bx, by] = P(cb);
   if (bx < ax) [ax, ay, bx, by] = [bx, by, ax, ay];
   const dx = bx - ax, dy = by - ay, d = Math.hypot(dx, dy) || 1;
   const nx = dy / d, ny = -dx / d; // left of west→east: up on the map
@@ -620,7 +648,7 @@ export function prepareRoutes(w, trade) {
     seen.set(cb, ib + 1);
     const idx = Math.max(ia, ib);
     const bow = (idx % 2 ? -1 : 1) * Math.min(0.42, 0.12 + 0.08 * Math.ceil(idx / 2));
-    const arc = routeArc(grid, ca, cb, bow);
+    const arc = routeArc(grid, ca, cb, bow, (c) => { const city = w.cityByCell.get(c); return city && Number.isFinite(city.x) ? [city.x, city.y] : null; });
     routes.push({
       route: r, a: za || null, b: zb || null, ...arc, bow,
       weight: Math.sqrt((r.value_musd || 0) / vmax), top: routes.length < TOP_ROUTES,

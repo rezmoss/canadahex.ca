@@ -15,8 +15,9 @@ from collections import Counter
 from ..core.geo import LambertConformal, MapProjection, Shape, ShapeIndex
 from ..core.hexgrid import SQRT3, HexGrid
 from ..core.store import load_interim, save_interim, write_web
+from .channels import find_channels
 
-REQUIRES = ["statcan_boundaries", "natural_earth", "etopo", "landcover"]
+REQUIRES = ["statcan_boundaries", "natural_earth", "etopo", "landcover", "islands"]
 PRODUCES = ["_world", "world.json"]
 
 HEX_RADIUS_KM = 25.0
@@ -43,7 +44,17 @@ WATER_NOTE = (
     "Canadian and foreign land; it takes the neighbours' majority owner. Narrow reservoirs that cover less than half a hex "
     "are land, and their river is drawn through them. Tidal bays stay water when the hex centre is sea and its "
     "ETOPO1 mean is at or below sea level or at least half of its ETOPO1 samples are. A sea hex's "
-    "elevation is the mean of its ETOPO1 samples below sea level (its water depth)."
+    "elevation is the mean of its ETOPO1 samples below sea level (its water depth). Straits narrower than a hex "
+    "(Johnstone Strait, Northumberland Strait, the Strait of Belle Isle, the Arctic channels) are drawn as a channel "
+    "along the hex edges between a large island and the land around it, so the island reads as an island; those shore "
+    "hexes stay land in every count."
+)
+CHANNEL_NOTE = (
+    "Each island of the Atlas of Canada's list of the largest islands (down to about 2,000 km²) is found in the "
+    "Statistics Canada outlines (with its part in the neighbouring territory, and its lakes). A land hex belongs to the "
+    "island when more of its ~100 sample points (4 km apart) fall on the island than on other land; every edge between "
+    "such a hex and a hex of other land is drawn as a narrow strait. Only the drawing changes: the hexes on both sides "
+    "keep their owner, division and land cover."
 )
 
 FLAT, HILLS, MOUNTAINS, PEAKS = range(4)
@@ -444,6 +455,17 @@ def build() -> None:
                 water[i] = COAST if near_land or elev[i] > COAST_DEPTH_M else OCEAN
     print(f"    {no_elev} hexes without elevation samples; {valley_floor} valley-floor hexes eased one relief class")
 
+    # --- straits: edges between a large island and other land (drawn as channels; nothing else changes) ---------
+    land_rings = [(("pr", s["abbr"]), r) for s in states for r in s["rings"]] + [
+        (("foreign", c["name"]), r) for c in ne["countries"] if c["name"] != "Canada" for r in c["rings"]]
+    big_islands = [i for i in load_interim("islands")["islands"] if i["kind"] == "large"]
+    channel_edges, channel_report = find_channels(grid, proj, water, land_rings, big_islands, land_id=LAND)
+    skipped = [f"{r['name']} ({r['skipped']})" for r in channel_report if "skipped" in r]
+    joined = [f"{r['name']} {r['edges']}" for r in channel_report if r.get("edges")]
+    print(f"    {len(channel_edges)} strait edges around {len(joined)} islands: {', '.join(joined)}")
+    if skipped:
+        print(f"    islands not separated: {'; '.join(skipped)}")
+
     # --- land cover (2020 Land Cover of Canada) ------------------------------------------------------
     albers = LambertConformal()  # the land cover is in EPSG:3979
     rows, legend = nlcd["rows"], nlcd["legend"]
@@ -507,7 +529,7 @@ def build() -> None:
         "water": WATER_TABLE,
         "relief": RELIEF_TABLE,
         "cover": cover_table,
-        "notes": {"water": WATER_NOTE, "relief": RELIEF_NOTE, "cover": COVER_NOTE},
+        "notes": {"water": WATER_NOTE, "relief": RELIEF_NOTE, "cover": COVER_NOTE, "channels": CHANNEL_NOTE},
     }
     states_out = [{"fips": s["fips"], "abbr": s["abbr"], "name": s["name"], "name_fr": s.get("name_fr")} for s in states]
     write_web(
@@ -531,6 +553,13 @@ def build() -> None:
             "states": states_out,
             "counties": [{"geoid": c["geoid"], "name": c["name"]} for c in counties],
             "rivers": rivers,
+            # Straits drawn along hex edges: edges = flat [cell, direction, ...] (the edge from corner d to d+1 of
+            # cell, seen from the lower-numbered cell); islands = which island each set of cells is.
+            "channels": {
+                "edges": [v for e in channel_edges for v in e],
+                "islands": [r for r in channel_report if "skipped" not in r],
+                "skipped": [{"id": r["id"], "name": r["name"], "reason": r["skipped"]} for r in channel_report if "skipped" in r],
+            },
         },
     )
     save_interim(
@@ -548,3 +577,45 @@ def build() -> None:
             "pct": pct,
         },
     )
+
+
+def check(web_dir):
+    """Straits: every large island found in the outlines is cut off from other land by channel edges, and every
+    channel edge lies between two land hexes."""
+    import json
+    from pathlib import Path
+
+    from .channels import canonical, direction_neighbours
+
+    p = Path(web_dir) / "world.json"
+    if not p.exists():
+        return [("NOTE", "world.json not built")]
+    w = json.loads(p.read_text())
+    ch = w.get("channels")
+    if not ch:
+        return [("NOTE", "world.json has no channels (straits)")]
+    grid = HexGrid(**w["grid"])
+    water = w["water"]
+    flat = ch["edges"]
+    edges = {(flat[k], flat[k + 1]) for k in range(0, len(flat), 2)}
+    bad = [e for e in edges if not (0 <= e[0] < grid.size) or water[e[0]] != LAND
+           or (j := direction_neighbours(grid, e[0])[e[1]]) < 0 or water[j] != LAND]
+    joined = []
+    for isl in ch["islands"]:
+        cells = set(isl["cells"])
+        for i in cells:
+            for d, j in enumerate(direction_neighbours(grid, i)):
+                if j >= 0 and water[j] == LAND and j not in cells and canonical(grid, i, d) not in edges:
+                    # a neighbour that is the island's in another island's run (e.g. Bylot next to Baffin) is fine
+                    # only when the edge is a channel; otherwise the island still touches other land
+                    joined.append(isl["name"])
+                    break
+            else:
+                continue
+            break
+    out = [("FAIL" if bad else "PASS", f"channels: {len(edges)} strait edges" + (f"; {len(bad)} not between two land hexes" if bad else ""))]
+    out.append(("FAIL" if joined else "PASS", f"channels: {len(ch['islands'])} large islands drawn apart from other land"
+                + (f"; still joined: {sorted(set(joined))}" if joined else "")))
+    if ch.get("skipped"):
+        out.append(("NOTE", "channels: not separated (outline joined to other land): " + ", ".join(s["name"] for s in ch["skipped"])))
+    return out

@@ -1,6 +1,20 @@
-# Canada Hex is a static site served by Hugo: the app (built by `python3 -m pipeline deploy`) lives in static/ and Hugo
-# copies it as is to public/. The home page template only passes static/index.html through.
+# Canada Hex is a static site served by Hugo. static/ is the app itself (index.html, js/, css/, img/, data/): edit it
+# directly; `python3 -m pipeline build` writes its data/. layouts/home.html passes static/index.html through with
+# cache-busting versions stamped in, so `hugo serve` always shows the current files and `hugo` builds public/ to host.
 baseURL = "https://canadahex.ca/"
 locale = "en-CA"
 title = "Canada Hex"
 disableKinds = ["section", "page", "taxonomy", "term", "RSS", "sitemap", "robotsTXT", "404"]
+
+# static/dev/ (art gallery, trailer maker, sprite tests) is left out of `hugo` builds (public/); `hugo serve` still shows it.
+[[module.mounts]]
+source = "static"
+target = "static"
+files = ["! dev/**"]
+
+# `hugo serve` only: never let the browser reuse an old copy while you work.
+[server]
+[[server.headers]]
+for = "/**"
+[server.headers.values]
+Cache-Control = "no-store"

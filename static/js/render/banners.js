@@ -608,7 +608,10 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
       if (city.population < minPop || shown >= budget) break; // cities are sorted by population
     }
     if (city.cell == null) continue;
-    const [sx, sy] = cam.toScreen(grid.cx(city.cell), grid.cy(city.cell));
+    // A city sharing its hex with a bigger one (no tile of its own) has its plate over its real point.
+    // (On the real map every plate stands over its real downtown point.)
+    const own = !state.realGeo && (w.cityByCell.get(city.cell) === city || !Number.isFinite(city.x));
+    const [sx, sy] = own ? cam.toScreen(grid.cx(city.cell), grid.cy(city.cell)) : cam.toScreen(city.x, city.y);
     if (sx < -200 || sy < -80 || sx > cam.w + 200 || sy > cam.h + 100) continue;
 
     const focused = focus == null || inFocus(focus, city, sel);

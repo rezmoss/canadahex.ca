@@ -34,14 +34,16 @@ export function showCellTooltip(mx, my, w, i, lens, showResources = true) {
   } else if (o === FOREIGN) {
     lines.push(`<span class="muted">Beyond the borders (not mapped)</span>`);
   }
-  const res = showResources && w.resources?.byCell.get(i);
+  // the resources drawn on this hex (an offshore field is drawn, and listed, where it is: render/map.js drawByCell)
+  const res = showResources && (w.resources?.drawByCell ?? w.resources?.byCell)?.get(i);
   if (res) {
     for (const it of res.slice(0, 4)) {
       const t = w.resources.typeById.get(it.type);
       const num = it.value == null ? "" : Math.abs(it.value) < 1e6 ? int(it.value) : compact(it.value);
       const val = num ? ` · ${num}${t.unit ? " " + esc(t.unit) : ""}` : "";
       const kind = it.name && it.name !== t.name ? ` <span class="muted">· ${esc(t.name)}${val}</span>` : `<span class="muted">${val}</span>`;
-      lines.push(`<span style="color:${esc(t.color || "#efe4c6")}">${glyph(t, 13)}</span> ${esc(it.name || t.name)}${kind}`);
+      const edge = it.edge_km ? ` <span class="muted">(${int(it.edge_km)} km further out, beyond the map's edge)</span>` : "";
+      lines.push(`<span style="color:${esc(t.color || "#efe4c6")}">${glyph(t, 13)}</span> ${esc(it.name || t.name)}${kind}${edge}`);
     }
     if (res.length > 4) lines.push(`<span class="muted">+${res.length - 4} more</span>`);
   }

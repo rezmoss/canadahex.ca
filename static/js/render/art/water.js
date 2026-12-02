@@ -3,7 +3,7 @@
 // banks and a lighter centre line). The flat water tile colours come from world.js (w.colors, darker with depth) and
 // are filled by render/map.js; lakes are repainted here in one brighter colour (LAKE_RGB) so no per-hex step shows.
 //
-// Interface (used by render/map.js and web/dev/gallery.js):
+// Interface (used by render/map.js and static/dev/gallery.js):
 //
 //   drawWater(ctx, vp, w, cells, {Rpx, s, lod})
 //     Everything that goes on top of the water tiles and under the land: soft blending between sea tiles of
@@ -24,6 +24,9 @@
 //                                               Runs a queued drawShore first. map.js draws it after the land and
 //                                               the terrain glyphs, with the borders, clipped to the world.
 //     shoreRegions(w) → {water, land}          the smoothed regions (Path2D, even-odd), for clipping other layers
+//     drawChannels(ctx, w, {s, Rpx, lod, lens})  narrow straits along hex edges (world.json channels): where a large
+//                                               island's hex touches other land (Johnstone Strait, Northumberland
+//                                               Strait, the Strait of Belle Isle …); drawn by drawShore, last
 //
 // LOD: far = colour, texture, smoothed shore, shallows and foam; mid adds the river centre line; near adds wave
 // crests and surf lines; close adds a second surf line, glints and lake ripples. Everything is deterministic.
@@ -542,6 +545,11 @@ const waterFill = (w, j) => (w.water[j] === WATER_LAKE ? LAKE_CSS : w.colors[j])
  *  first (rivers then run over it). Calling it yourself (e.g. right after the land tiles) clears the queue. */
 export function drawShore(ctx, w, cells, opts = {}) {
   pendingShore = null;
+  shoreBody(ctx, w, cells, opts);
+  drawChannels(ctx, w, opts);
+}
+
+function shoreBody(ctx, w, cells, opts) {
   const { grid, water } = w;
   if (!w.colors) return;
   const R = grid.R;
@@ -712,6 +720,154 @@ export function drawShore(ctx, w, cells, opts = {}) {
 export function shoreRegions(w) {
   const G = shoreGeom(w);
   return { water: G.waterRegion, land: G.landRegion };
+}
+
+// --- channels: straits narrower than a hex ---------------------------------------------------------------------
+// world.json channels.edges = flat [cell, d, ...]: the edge from corner d to d+1 of `cell` separates a large island
+// from other land (both hexes are land). The edges are joined into polylines (by shared corners), smoothed, and each
+// end that meets open water is carried a little into it, so the strait joins the sea on both sides. Drawn as a sandy
+// bank, a waterline and the sea colour, like a narrow arm of the coast; at least a few px wide at any zoom so the
+// island reads as an island from the national view.
+
+const channelCache = new WeakMap();
+function channelGeom(w) {
+  const raw = w.raw?.channels?.edges;
+  if (!raw || !raw.length) return null;
+  let G = channelCache.get(w);
+  if (G && G.raw === raw) return G;
+  const { grid, water } = w;
+  const K = grid.corners, R = grid.R;
+  const key = (x, y) => `${Math.round(x * 16)},${Math.round(y * 16)}`;
+  const segs = []; // [ax, ay, bx, by, cell, d]
+  const at = new Map(); // corner key → segment indices touching it
+  for (let k = 0; k + 1 < raw.length; k += 2) {
+    const i = raw[k], d = raw[k + 1];
+    const x = grid.cx(i), y = grid.cy(i);
+    const a = K[d], b = K[(d + 1) % 6];
+    const sg = [x + a[0], y + a[1], x + b[0], y + b[1], i, d];
+    const n = segs.push(sg) - 1;
+    for (const kk of [key(sg[0], sg[1]), key(sg[2], sg[3])]) {
+      if (!at.has(kk)) at.set(kk, []);
+      at.get(kk).push(n);
+    }
+  }
+  // Join segments into chains; a corner with more than two channel edges ends the chains that meet there.
+  const used = new Uint8Array(segs.length);
+  const lines = [];
+  const walk = (n, fromKey) => {
+    const pts = [];
+    let cur = n, k = fromKey;
+    for (;;) {
+      used[cur] = 1;
+      const sg = segs[cur];
+      const startIsK = key(sg[0], sg[1]) === k;
+      const [x0, y0, x1, y1] = startIsK ? [sg[0], sg[1], sg[2], sg[3]] : [sg[2], sg[3], sg[0], sg[1]];
+      if (!pts.length) pts.push([x0, y0]);
+      pts.push([x1, y1]);
+      k = key(x1, y1);
+      const nxt = (at.get(k) || []).filter((m) => !used[m]);
+      if ((at.get(k) || []).length !== 2 || !nxt.length) break;
+      cur = nxt[0];
+    }
+    return pts;
+  };
+  // Start from chain ends (corners with 1 or 3+ channel edges) first, then whatever is left (closed loops).
+  for (let n = 0; n < segs.length; n++) {
+    if (used[n]) continue;
+    const sg = segs[n];
+    const ka = key(sg[0], sg[1]), kb = key(sg[2], sg[3]);
+    if ((at.get(ka) || []).length !== 2) lines.push(walk(n, ka));
+    else if ((at.get(kb) || []).length !== 2) lines.push(walk(n, kb));
+  }
+  for (let n = 0; n < segs.length; n++) if (!used[n]) lines.push(walk(n, key(segs[n][0], segs[n][1])));
+
+  // Ends: the third cell at an end corner. Water there → carry the line into it (the strait opens to the sea);
+  // land there → stop short of the corner with a rounded end.
+  const cellsAt = (x, y) => {
+    const c = grid.cellAt(x, y);
+    const out = new Set();
+    for (const i of [c, ...[0, 1, 2, 3, 4, 5].map((d) => (c >= 0 ? grid.neighbour(c, d) : -1))]) {
+      if (i < 0) continue;
+      if (Math.hypot(grid.cx(i) - x, grid.cy(i) - y) < R * 1.01) out.add(i);
+    }
+    return [...out];
+  };
+  const out = [];
+  for (const pts of lines) {
+    const closed = pts.length > 2 && key(...pts[0]) === key(...pts[pts.length - 1]);
+    let colour = null;
+    if (!closed) {
+      for (const end of [0, 1]) {
+        const p = end ? pts[pts.length - 1] : pts[0];
+        const q = end ? pts[pts.length - 2] : pts[1];
+        const wet = cellsAt(p[0], p[1]).filter((i) => water[i]);
+        let np;
+        if (wet.length) {
+          const cx = wet.reduce((a, i) => a + grid.cx(i), 0) / wet.length, cy = wet.reduce((a, i) => a + grid.cy(i), 0) / wet.length;
+          np = [p[0] + (cx - p[0]) * 0.45, p[1] + (cy - p[1]) * 0.45];
+          colour ??= w.water[wet[0]] === WATER_LAKE ? LAKE_CSS : w.colors?.[wet[0]];
+        } else {
+          np = [p[0] + (q[0] - p[0]) * 0.2, p[1] + (q[1] - p[1]) * 0.2]; // a land-locked end: stop a little short
+          (end ? pts : pts).splice(end ? pts.length - 1 : 0, 1, np);
+          continue;
+        }
+        if (end) pts.push(np);
+        else pts.unshift(np);
+      }
+    }
+    // Chaikin smoothing (ends kept), so the strait follows a gentle curve instead of the hex zigzag.
+    let P = pts;
+    for (let it = 0; it < 3; it++) {
+      const n = P.length, Q = closed ? [] : [P[0]];
+      for (let k = 0; k < (closed ? n - 1 : n - 1); k++) {
+        const a = P[k], b = P[k + 1];
+        Q.push([0.75 * a[0] + 0.25 * b[0], 0.75 * a[1] + 0.25 * b[1]], [0.25 * a[0] + 0.75 * b[0], 0.25 * a[1] + 0.75 * b[1]]);
+      }
+      if (closed) Q.push(Q[0]);
+      else Q.push(P[n - 1]);
+      P = Q;
+    }
+    const path = new Path2D();
+    P.forEach((p, k) => (k ? path.lineTo(p[0], p[1]) : path.moveTo(p[0], p[1])));
+    out.push({ path, bbox: bboxOf(P.map((p) => p[0]), P.map((p) => p[1]), 0, P.length), colour: colour || "#2d6d97" });
+  }
+  G = { raw, lines: out };
+  channelCache.set(w, G);
+  return G;
+}
+
+/** The straits (world.json channels), world transform. Drawn last by drawShore; callable on its own. */
+export function drawChannels(ctx, w, opts = {}) {
+  const G = channelGeom(w);
+  if (!G) return;
+  const R = w.grid.R;
+  const s = opts.s ?? 1;
+  const Rpx = opts.Rpx ?? R * s;
+  const lens = !!opts.lens;
+  const px = (v) => v / s;
+  const view = visibleRect(ctx);
+  const lines = G.lines.filter((L) => !view || !outside(L.bbox, view, R));
+  if (!lines.length) return;
+  const wide = Math.max(R * 0.16, px(Rpx < 8 ? 2.2 : 3)); // ~4 km of water, never thinner than a few px
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  const stroke = (style, width) => {
+    ctx.strokeStyle = style;
+    ctx.lineWidth = width;
+    for (const L of lines) ctx.stroke(L.path);
+  };
+  if (lens) {
+    stroke("rgba(225,240,245,.6)", wide + px(1.6));
+    for (const L of lines) { ctx.strokeStyle = L.colour; ctx.lineWidth = wide; ctx.stroke(L.path); }
+    ctx.restore();
+    return;
+  }
+  if (Rpx >= 5) stroke("rgba(226,208,156,.6)", wide + Math.max(R * 0.1, px(3))); // sandy banks
+  stroke("rgba(242,252,252,.7)", wide + px(1.6)); // the waterline on both banks
+  for (const L of lines) { ctx.strokeStyle = L.colour; ctx.lineWidth = wide; ctx.stroke(L.path); }
+  stroke("rgba(110,205,205,.16)", wide * 0.55); // a lighter, shallow middle
+  ctx.restore();
 }
 
 /** Older name of the shore pass (it used to stroke the hex edges before the land); same as drawShore(). */

@@ -1,4 +1,4 @@
-"""Validate web/data/*.json against docs/DATA_CONTRACTS.md (v2) and report data quality.
+"""Validate static/data/*.json against docs/DATA_CONTRACTS.md (v2) and report data quality.
 
     uv run python -m pipeline check
 
@@ -782,8 +782,10 @@ def quality_cities(r: Report, ctx: dict, cities: list) -> None:
     for c in cities:
         by_cell[c.get("cell")].append(c.get("name"))
     shared = {cell: names for cell, names in by_cell.items() if len(names) > 1}
-    (r.warn if shared else r.ok)(
-        f"cells holding more than one city: {len(shared)}" + (f" ({_sample(['+'.join(v) for v in shared.values()], 6)})" if shared else ""))
+    # A city whose hex is taken and has no free neighbouring hex within cities.py MOVE_MAX_KM shares it on purpose
+    # (its banner stands at its real point); worth knowing, not a fault.
+    (r.note if shared else r.ok)(
+        f"cells holding more than one city: {len(shared)}" + (f" ({_sample(['+'.join(v) for v in shared.values()], 6)}; by design: banner at the smaller city's real point)" if shared else ""))
 
 
 def quality_null_yields(r: Report, name: str, rows: list, published: dict | None = None) -> None:

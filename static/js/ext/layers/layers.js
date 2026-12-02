@@ -1,20 +1,21 @@
 // Static map layers for the map art, as factories over a model (model.js) and a switch state, so the app
-// (index.js) and the art gallery (web/dev/gallery.js) draw exactly the same thing.
+// (index.js) and the art gallery (static/dev/gallery.js) draw exactly the same thing.
 //
 //   makeLayers(model, on, {tips}) → [layer, …]   on = {roads, rail, hubs, military, wonders, trade} (booleans, read live)
 //
 // z slots (render/map.js Z): roads 55 and rail 56 (above rivers and borders, under city tiles), protected land 57 and
-// restricted ground 58 (hatching on hexes), ports & airports 65, forts 66, wonders 67 (above city tiles, under the fog),
+// restricted ground 58 (hatching on hexes), ports & airports 65, forts 54.5 (under the roads; 66 on a city tile), wonders 67 (above city tiles, under the fog),
 // name plates 68 (forts and wonders laid out together, clear of city banners and City View district plaques), trade
 // routes 85 (above resources, under state names). Everything is drawn into the cached static map; nothing animates.
 import { drawRoads, drawRail, drawPort, drawAirport, drawTradeRoutes, hitRoute, ROAD_MIN_RPX } from "../../render/art/improvements.js";
-import { cityIsDot } from "../../render/art/city.js";
+import { airportSpot, cityIsDot } from "../../render/art/city.js";
 import { drawFort, drawRestricted, drawProtected, drawWonder, drawPlaque } from "../../render/art/sites.js";
 import { visibleSites, siteSize, hitSites } from "./model.js";
 import { esc } from "../../format.js";
+import { t as tr } from "../../i18n.js";
 import { drawMigration, hitMigration, migrationTip } from "./migration.js";
 import { drawEnergy, hitEnergy, energyTip } from "./energy.js";
-import { drawIndigenous, hitIndigenous, indigenousTip } from "./indigenous.js";
+import { drawIndigenous, hitIndigenous, indigenousTip, indigenousRealVersion } from "./indigenous.js";
 
 const inVp = (it, vp, padKm) => it.x > vp.x0 - padKm && it.x < vp.x1 + padKm && it.y > vp.y0 - padKm && it.y < vp.y1 + padKm;
 
@@ -35,12 +36,21 @@ export function makeLayers(model, on, { tips = {}, app = null } = {}) {
   const m = model;
   // A site moved off its city tile says so under its tooltip (the numbers are always the true site's).
   const moved = (it, html) => {
+    if (html && typeof html === "string" && it.data?.island) {
+      if (!app?.realGeo?.active(m.w.grid.R * (app?.cam?.scale || 1)))
+        return `${html}<br><span class="muted">${esc(tr("Drawn on"))} ${esc(it.data.island_name || "")}, ${esc(tr("which the map shows enlarged in the water next to the city."))}</span>`;
+      return html;
+    }
     if (!html || !it.nudged || typeof html !== "string") return html;
     const city = m.w.cityByCell.get(it.cell);
     const where = city ? `${esc(city.name)}'s city hex` : "a city hex";
     return `${html}<br><span class="muted">Drawn on the next hex so it stays visible; its true location falls in ${where}.</span>`;
   };
   const ver = () => `v${m.version}`;
+  // Zoomed in, the city's busiest airport is the runway painted into its tile, so its glyph is left out; only when the
+  // tile really paints that runway (a village tile, or one with no room for it, has none: the glyph stays).
+  // (With the real geography the hex city sprite and its runway are not drawn: the glyph always stays.)
+  const builtIn = (it, Rpx) => !!it.onTile && !app?.realGeo?.active(Rpx) && Rpx >= 60 && !cityIsDot(it.onTile, Rpx) && !!airportSpot(it.onTile, m.w.grid.R, Rpx);
   const grid = () => m.w.grid;
   // While a lens colours the map, roads and rail fade so the data stays readable.
   const lensAlpha = (o) => (o.lens ? 0.55 : 1);
@@ -63,12 +73,59 @@ export function makeLayers(model, on, { tips = {}, app = null } = {}) {
       drawRail(ctx, m.net, vp, o);
     },
   };
+  // On the real map, parks and ranges are drawn from real geometry, as the same {path, edges, bbox} sets the hex art
+  // takes: the parks' real outlines (park_shapes.json, loaded once), the ranges as a circle of their real area around
+  // their installation's real point (DND publishes no range outlines; the tooltip says so).
+  const realSets = { parks: null, parksState: "none", ranges: null, ver: 0 };
+  const realMap = (o) => !!app?.realGeo?.active(o.Rpx);
+  const setOf = (path, x0, y0, x1, y1) => ({ path, edges: path, bbox: { x0, y0, x1, y1 } });
+  function realParks() {
+    if (realSets.parksState !== "none" || !app?.loadData) return realSets.parks;
+    realSets.parksState = "loading";
+    app.loadData("park_shapes").then((d) => {
+      const u = d.unit_km;
+      realSets.parks = Object.entries(d.shapes).map(([id, rings]) => {
+        const p = new Path2D();
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (const a of rings) {
+          let x = a[0], y = a[1];
+          p.moveTo(x * u, y * u);
+          for (let i = 2; i + 1 < a.length; i += 2) {
+            x += a[i]; y += a[i + 1];
+            p.lineTo(x * u, y * u);
+            x0 = Math.min(x0, x * u); y0 = Math.min(y0, y * u); x1 = Math.max(x1, x * u); y1 = Math.max(y1, y * u);
+          }
+          p.closePath();
+        }
+        return { id, ...setOf(p, x0, y0, x1, y1) };
+      });
+      realSets.parksState = "ready";
+      realSets.ver++;
+      app.invalidate?.();
+    }, () => { realSets.parksState = "failed"; });
+    return null;
+  }
+  function realRanges() {
+    if (realSets.ranges) return realSets.ranges;
+    const inst = new Map(m.installations.map((it) => [it.data.id, it.data]));
+    realSets.ranges = m.ranges.map((r) => {
+      const at = inst.get(r.range.installation);
+      if (!at || !Number.isFinite(at.x) || !r.range.area_km2) return null;
+      const rad = Math.sqrt(r.range.area_km2 / Math.PI);
+      const p = new Path2D();
+      p.arc(at.x, at.y, rad, 0, Math.PI * 2);
+      return { range: r.range, cx: at.x, cy: at.y, rad, ...setOf(p, at.x - rad, at.y - rad, at.x + rad, at.y + rad) };
+    }).filter(Boolean);
+    return realSets.ranges;
+  }
+
   const protectedLand = {
     id: "protected", z: 57, minRpx: 3,
     visible: () => !!on.wonders && m.parks.length > 0,
-    sig: ver,
+    sig: () => `${ver()}|${realSets.ver}`,
     draw(ctx, vp, w, o) {
       if (o.lens) return; // a lens owns the hex colours
+      if (realMap(o)) { const sets = realParks(); if (sets) drawProtected(ctx, sets, vp, o); return; }
       drawProtected(ctx, m.parks, vp, o);
     },
   };
@@ -77,42 +134,61 @@ export function makeLayers(model, on, { tips = {}, app = null } = {}) {
     visible: () => !!on.military && m.ranges.length > 0,
     sig: ver,
     draw(ctx, vp, w, o) {
-      drawRestricted(ctx, m.ranges, vp, o);
+      drawRestricted(ctx, realMap(o) ? realRanges() : m.ranges, vp, o);
     },
     hit(x, y, Rpx) {
+      if (app?.realGeo?.active(Rpx)) {
+        for (const r of realRanges()) if (Math.hypot(x - r.cx, y - r.cy) <= r.rad) return { kind: "range", data: r.range, real: true };
+        return null;
+      }
       const cell = grid().cellAt(x, y);
       if (cell < 0) return null;
       // forts on top get their own hit first (higher z); here, the range whose hexes hold the pointer
       for (const r of m.ranges) if (r.cells.has(cell)) return { kind: "range", data: r.range };
       return null;
     },
-    tooltip: (it) => tips.range?.(it.data, m) ?? null,
+    tooltip: (it) => {
+      const html = tips.range?.(it.data, m) ?? null;
+      return html && it.real ? `${html}<br><span class="muted">Shown as a circle of its area around the base: the Department of National Defence publishes no outline.</span>` : html;
+    },
   };
+  // At the city zooms a site in a city (heritage site, campus, military site, port) is drawn as a painted picture by
+  // the city layer (ext/citytiles): no badge here; hover and click still go through these layers.
+  const painted = (it, o) => !!app?.cityArt?.painted(it, o);
   const hubs = {
     id: "hubs", z: 65, minRpx: 10,
     visible: () => !!on.hubs && (m.ports.length > 0 || m.airports.length > 0),
     sig: ver,
     list: (Rpx) => visibleSites(m, "hubs", [...m.ports, ...m.airports], Rpx),
     draw(ctx, vp, w, o) {
-      drawSites(ctx, vp, o, hubs.list(o.Rpx), (it, size) => {
+      drawSites(ctx, vp, o, hubs.list(o.Rpx).filter((it) => !painted(it, o)), (it, size) => {
         if (it.kind === "port") drawPort(ctx, it.x, it.y, size, { tier: it.tier, type: it.data.type });
-        else if (!(it.onTile && !cityIsDot(it.onTile, o.Rpx) && o.Rpx >= 60)) drawAirport(ctx, it.x, it.y, size, { tier: it.tier }); // else: built into the city tile
+        else if (!builtIn(it, o.Rpx)) drawAirport(ctx, it.x, it.y, size, { tier: it.tier }); // else: built into the city tile
       });
     },
     warm(ctx, vp, w, o) { hubs.draw(ctx, vp, w, o); },
     hit: (x, y, Rpx) => hitSites(hubs.list(Rpx), x, y, Rpx, grid()),
     tooltip: (it) => moved(it, (it.kind === "port" ? tips.port?.(it.data, m) : tips.airport?.(it.data, m)) ?? null),
   };
+  // Forts lie under the roads and rail (a road crossing a base's hex runs over its marker, not under it); a fort on a
+  // city tile still stands over the tile (z 66), else the city art (z 60) would hide it. Hover and click stay at z 66.
+  const onCity = (it) => m.w.cityByCell.has(it.drawCell);
+  const paintForts = (ctx, vp, o, pick) => drawSites(ctx, vp, o, forts.list(o.Rpx).filter((it) => pick(it) && !painted(it, o)), (it, size) => {
+    drawFort(ctx, it.fort, it.x, it.y, size, { tier: it.tier, joint: !!it.data.joint, muted: !!it.muted, coastal: it.coastal, airfield: !!it.airfield });
+  });
+  const fortsUnder = {
+    id: "forts-under", z: 54.5, minRpx: 8,
+    visible: () => !!on.military && m.installations.length > 0,
+    sig: ver,
+    draw(ctx, vp, w, o) { paintForts(ctx, vp, o, (it) => !onCity(it)); },
+    warm(ctx, vp, w, o) { fortsUnder.draw(ctx, vp, w, o); },
+  };
   const forts = {
     id: "forts", z: 66, minRpx: 8,
     visible: () => !!on.military && m.installations.length > 0,
     sig: ver,
     list: (Rpx) => visibleSites(m, "forts", m.installations, Rpx),
-    draw(ctx, vp, w, o) {
-      drawSites(ctx, vp, o, forts.list(o.Rpx), (it, size) => {
-        drawFort(ctx, it.fort, it.x, it.y, size, { tier: it.tier, joint: !!it.data.joint, muted: !!it.muted, coastal: it.coastal, airfield: !!it.airfield });
-      });
-    },
+    draw(ctx, vp, w, o) { paintForts(ctx, vp, o, onCity); },
     warm(ctx, vp, w, o) { forts.draw(ctx, vp, w, o); },
     hit: (x, y, Rpx) => hitSites(forts.list(Rpx), x, y, Rpx, grid()),
     tooltip: (it) => moved(it, tips.fort?.(it.data, m) ?? null),
@@ -123,7 +199,7 @@ export function makeLayers(model, on, { tips = {}, app = null } = {}) {
     sig: ver,
     list: (Rpx) => visibleSites(m, "wonders", m.wonders, Rpx),
     draw(ctx, vp, w, o) {
-      drawSites(ctx, vp, o, wonders.list(o.Rpx), (it, size) => {
+      drawSites(ctx, vp, o, wonders.list(o.Rpx).filter((it) => !painted(it, o)), (it, size) => {
         drawWonder(ctx, it.wkind, it.x, it.y, size, { variant: it.variant, motif: it.motif, rank: it.data.rank });
       });
     },
@@ -148,12 +224,12 @@ export function makeLayers(model, on, { tips = {}, app = null } = {}) {
   const indigenous = {
     id: "indigenous", z: 57.5, minRpx: 1, // with protected land, under the sites
     visible: () => !!on.indigenous && !!m.indigenous,
-    sig: ver,
+    sig: () => `${ver()}|${indigenousRealVersion()}`,
     draw(ctx, vp, w, o) {
       drawIndigenous(ctx, m.indigenous, vp, o);
     },
     hit: (x, y, Rpx) => {
-      const it = hitIndigenous(m.indigenous, x, y, Rpx, Rpx / grid().R, grid());
+      const it = hitIndigenous(m.indigenous, x, y, Rpx, Rpx / grid().R, grid(), !!app?.realGeo?.active(Rpx));
       return it ? { kind: "indigenous", data: it } : null;
     },
     tooltip: (it) => indigenousTip(it.data, m.data.indigenous),
@@ -203,7 +279,7 @@ export function makeLayers(model, on, { tips = {}, app = null } = {}) {
     sig: () => `v${m.version}|${on.wonders ? 1 : 0}${on.military ? 1 : 0}|${cvKey()}`,
     draw(ctx, vp, w, o) {
       const list = [];
-      if (on.wonders) list.push(...wonders.list(o.Rpx));
+      if (on.wonders) list.push(...wonders.list(o.Rpx).filter((it) => !painted(it, o)));
       if (on.military && o.Rpx >= 60) list.push(...forts.list(o.Rpx).filter((it) => it.tier === "major"));
       if (list.length) plaques(ctx, vp, o, list);
     },
@@ -267,5 +343,5 @@ export function makeLayers(model, on, { tips = {}, app = null } = {}) {
     o.world();
   }
 
-  return [indigenous, energy, roads, rail, protectedLand, restricted, hubs, forts, wonders, plates, migration, trade];
+  return [indigenous, energy, fortsUnder, roads, rail, protectedLand, restricted, hubs, forts, wonders, plates, migration, trade];
 }

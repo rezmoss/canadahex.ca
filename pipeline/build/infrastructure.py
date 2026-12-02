@@ -1,19 +1,18 @@
 """Tile improvements: the Trans-Canada and other major highways and railroads rasterised onto hex links, plus ports and
 airports.
 
-Lines are never shipped as polylines. Each Natural Earth 1:10m line is sampled every SAMPLE_KM along its length,
-each sample is mapped to its hex, repeats in a row are dropped, a cell whose neighbours on the line already touch is
-dropped (the line only clipped its corner; this keeps a road along a row boundary from zigzagging), and every step
-between two cells becomes a link between neighbouring cells (a step that skips cells is filled with a hex line walk).
-The browser draws a link as a road or rail segment from hex centre to hex centre.
+Roads come from the National Road Network (NRN, source nrn_roads), joined into chains between real junctions.
+Class 0 ("Trans-Canada & freeway") is every freeway and every road named the Trans-Canada Highway (NRN's
+"Expressway / Highway" class is used for ordinary two-lane highways in the Prairies, so it is not class 0); class 1
+is every other provincial or territorial highway number (see nrn_roads.route_number; ramps excepted). They ship two ways: `road_lines`, the real lines
+simplified to NATIONAL_SIMPLIFY_KM with junctions pinned as shared end points (what the map draws), and `roads`, hex
+links for older consumers: each line sampled every SAMPLE_KM, each sample mapped to its hex, repeats dropped, corner
+clips dropped, and every step between two cells made a link (gaps filled with a hex line walk). A class-1 link that
+already carries a class-0 road is dropped. NRN ferry connections ship as `ferry_lines`.
 
-Natural Earth's road "level" for Canada does not follow Canadian route classes: it tags the Trans-Canada Highway and
-other national routes "Federal" (and a few Trans-Canada stretches "Interstate"), Québec's autoroutes "Interstate",
-and provincial highways "State". Class 0 ("Trans-Canada & freeway") is every road tagged Federal or Interstate plus
-every road Natural Earth marks as an expressway (the 400-series, the QEW, the autoroutes); class 1 is every other road
-at scale rank <= MAJOR_MAX_SCALERANK or typed "Major Highway"/"Beltway". A class-1 link that already carries a class-0
-road is dropped. Rail is kept at scale rank <= RAIL_MAX_SCALERANK (tier 0 at <= RAIL_MAIN_SCALERANK); rail samples
-inside the United States or Greenland are dropped (the rail layer has no country field).
+Rail comes from the National Railway Network (NRWN, source nrwn_rail): operational main and connecting track, tier 0
+for Class I and passenger lines, tier 1 for the rest; hex links the same way as roads, and real lines plus passenger
+stations in roads.json.
 
 Ports: the 17 Canada Port Authorities, then the other Canadian harbours in Natural Earth's 1:10m ports layer up to
 PORT_MAX_SCALERANK; no tonnage (none is machine-readable, and none is invented). Airports: every airport with at least
@@ -34,37 +33,48 @@ from ..core.geo import MapProjection, Shape, ShapeIndex
 from ..core.hexgrid import HexGrid
 from ..core.paths import WEB_DATA
 from ..core.store import load_interim, load_interim_payload, write_web
+from ..core.roadnet import bridge_gaps, collapse_carriageways, node_key
+from ..sources.nrn_roads import chain_segments
 from .resources import Metros
 
-REQUIRES = ["_world", "natural_earth_roads", "natural_earth", "canada_ports", "statcan_airports", "statcan_boundaries",
-            "cities.json", "port_tonnage"]
-PRODUCES = ["infrastructure.json"]
+REQUIRES = ["_world", "nrn_roads", "nrwn_rail", "natural_earth", "canada_ports", "statcan_airports",
+            "statcan_boundaries", "cities.json", "port_tonnage", "islands.json"]
+PRODUCES = ["infrastructure.json", "roads.json"]
 
 SAMPLE_KM = 4.0
-MAJOR_MAX_SCALERANK = 6
-MAJOR_TYPES = {"Major Highway", "Beltway"}
-TOP_LEVELS = {"Federal", "Interstate"}
-US_INTERSTATES = {"75", "90", "95", "190", "29", "87", "89", "91", "93"}  # border stubs NE files under Canada
-RAIL_MAX_SCALERANK = 8  # Canada's network is sparse: one rank deeper than the US map
-RAIL_MAIN_SCALERANK = 5
 SITE_RINGS = 2
 PORT_MAX_SCALERANK = 7
 MIN_BOARDINGS = 10_000
 HUB_SHARE = [("L", 0.01), ("M", 0.0025), ("S", 0.0005)]  # hub-class shares (the US FAA's), applied to Canada's boardings
-ROAD_CLASSES = [{"id": "trans_canada", "name": "Trans-Canada & freeway"}, {"id": "major", "name": "Major highway"}]
+ROAD_CLASSES = [{"id": "trans_canada", "name": "Trans-Canada & freeway"}, {"id": "major", "name": "Major highway"},
+                {"id": "secondary", "name": "Secondary highway"}]
 RAIL_TIERS = [{"id": "main", "name": "Main line"}, {"id": "secondary", "name": "Secondary line"}]
 HUBS = {"L": "Large hub (1%+ of Canada's boardings)", "M": "Medium hub (0.25–1%)", "S": "Small hub (0.05–0.25%)",
         "N": f"Nonhub ({MIN_BOARDINGS:,}+ boardings a year)"}
 
+BRIDGE_KM = 12.0  # how far a highway dead end may search the real network for the road that continues it
+
 RULES = {
-    "roads": "Natural Earth 1:10m roads in Canada, sampled every 4 km and snapped to hex-centre links. Class 0: every "
-             "road Natural Earth files as a national route (the Trans-Canada Highway, the Yellowhead and other "
-             "national highways) and every expressway (Ontario's 400-series and the QEW, Québec's autoroutes). "
-             f"Class 1: other highways at Natural Earth scale rank {MAJOR_MAX_SCALERANK} or less or typed as a major "
-             "highway, where no class-0 road already joins the same two hexes. Ferry routes are left out.",
-    "rail": f"Natural Earth 1:10m railroads at scale rank {RAIL_MAX_SCALERANK} or less, sampled every 4 km and snapped "
-            f"to hex-centre links; tier 0 (main line) is scale rank {RAIL_MAIN_SCALERANK} or less. Lines in the United "
-            "States are clipped. Natural Earth's rail is a simplified network with no owner or traffic data.",
+    "roads": "The National Road Network (NRN, GeoBase; Statistics Canada with the provinces and territories) on its "
+             "real centrelines, joined into lines between real junctions and simplified to 100 m with every junction "
+             "kept. Class 0: every freeway segment and every segment named the Trans-Canada Highway. Class 1: every "
+             "other road on its province's main highway series; class 2: its secondary series (Québec 200–399, "
+             "Ontario 500+, Alberta 500+, Saskatchewan 3-digit, Manitoba provincial roads, New Brunswick 100+, Nova "
+             "Scotia 200+, PEI 5+, Newfoundland and Labrador 101+). Classes 1–2 are roads that carry a provincial "
+             "or territorial highway number (a plain number such as 11, 11A or "
+             "the QEW; NRN's local road ids and placeholders are not highway numbers; in Ontario, county and regional "
+             "roads are left out by their jurisdiction), ramps excepted. Where a highway seems to stop (it meets "
+             "another through ramps, runs through a town on unnumbered streets, or crosses a provincial border), "
+             f"the real roads that continue it, found within {BRIDGE_KM:.0f} km along the network, are drawn in its "
+             "class. The two carriageways of a divided highway are drawn as one road on their centreline. Hex "
+             "links are the same lines sampled every 4 km and snapped to hex centres. Ferry connections come from "
+             "the NRN ferry layer and are drawn as sea routes, not roads.",
+    "rail": "The National Railway Network (NRWN, GeoBase; NRCan): operational main and connecting track on its real "
+            "centrelines (yards, spurs and sidings left out), joined between real junctions and simplified to 100 m. "
+            "Tier 0 (main line): track run by the Class I railways (CN, CPKC) or carrying passengers (VIA Rail, GO, "
+            "exo and others named on the track); tier 1: other lines (short lines, tourist lines). The national "
+            "file was last revised 2014–2017, so a few operators have since changed. Hex links are the same lines "
+            "sampled every 4 km.",
     "ports": "The 17 Canada Port Authorities (the federal commercial ports under the Canada Marine Act), then the "
              f"other Canadian harbours in Natural Earth's 1:10m ports layer at scale rank {PORT_MAX_SCALERANK} or less. "
              "Rank orders them by Natural Earth's scale rank (its map prominence), port authorities first; it is not "
@@ -177,53 +187,105 @@ def links_of(grid: HexGrid, run: list[int]) -> list[tuple[int, int]]:
 # ------------------------------------------------------------------ roads and rail
 
 
-def _route_name(level: str | None, name: str | None) -> str | None:
-    """Display name: 'A-20' (Québec autoroutes, which Natural Earth files as Interstates), 'Hwy 401', 'QEW'."""
-    if not name:
-        return None
-    name = name.strip()
-    if not any(ch.isdigit() for ch in name):
-        return name
-    if level == "Interstate" and name != "1":
-        return f"I-{name}" if name in US_INTERSTATES else f"A-{name}"
-    return f"Hwy {name}"
-
-
 def _route_key(name: str) -> tuple:
     digits = "".join(ch for ch in name if ch.isdigit())
     return (len(digits) or 9, int(digits) if digits else 999, name)
 
 
-def road_class(f: dict) -> int | None:
-    if f["level"] in TOP_LEVELS or f["expressway"]:
+TCH_NAMES = ("trans-canada", "transcanadienne", "trans canada")
+NATIONAL_SIMPLIFY_KM = 0.1
+
+
+# Highest route number of each province's main highway series; numbers above are its secondary series
+# (Québec routes régionales 200–399; Ontario secondary 500–699 and tertiary 7000s; Alberta secondary 500–986;
+# Saskatchewan 3-digit minor and northern highways; Manitoba provincial roads 200+; New Brunswick collector 100s and
+# local 200+; Nova Scotia trunk 1–99 and 100-series vs collector 200–399; PEI's four main highways; Newfoundland and
+# Labrador 1–100). British Columbia, Yukon and Northwest Territories number only their main highways.
+MAJOR_MAX_ROUTE = {"QC": 199, "ON": 449, "AB": 216, "SK": 99, "MB": 199, "NB": 99, "NS": 199, "PE": 4, "NL": 100,
+                   "BC": 9999, "YT": 9999, "NT": 9999, "NU": 9999}
+
+
+def _route_int(route: str) -> int | None:
+    digits = "".join(ch for ch in route if ch.isdigit())
+    return int(digits) if digits else None
+
+
+def nrn_class(r: dict) -> int | None:
+    """National road class of an NRN chain: 0 Trans-Canada & freeway, 1 major highway (the province's main
+    series), 2 secondary highway (its secondary series), None (regional roads)."""
+    nm = (r.get("name") or "").lower()
+    if r["cls"] == "ramp":
+        return None
+    if r["cls"] == "freeway" or any(t in nm for t in TCH_NAMES):
         return 0
-    sr = f["scalerank"] if f["scalerank"] is not None else 99
-    if sr <= MAJOR_MAX_SCALERANK or f["type"] in MAJOR_TYPES:
-        return 1
+    route = r.get("route")
+    if route and r.get("juris") != "municipal":
+        n = _route_int(route)
+        if route == "QEW" or n is None or n <= MAJOR_MAX_ROUTE.get(r["prov"], 9999):
+            return 1
+        return 2
     return None
 
 
-def build_roads(grid, proj, owner, ne):
+def nrn_name(r: dict) -> str | None:
+    """'A-20' for Québec autoroutes, 'Hwy 401' for other numbered routes, else the road's own name (Gardiner Expy)."""
+    route = r.get("route")
+    if route:
+        return f"A-{route}" if r["prov"] == "QC" and r["cls"] == "freeway" else f"Hwy {route}"
+    return r.get("name")
+
+
+def national_roads(nrn: dict) -> list[tuple[int, str | None, list[tuple[float, float]], bool]]:
+    """NRN chains → (class, display name, [(lon, lat)…], may be one carriageway) for the national layer, re-joined on the national
+    attributes only (a highway whose lanes or paving change stays one line), junctions kept as shared end points."""
+    full, keep, cls_of = [], [], []
+    for r in nrn["roads"]:
+        f = r["pts"]
+        full.append([(f[i], f[i + 1]) for i in range(0, len(f), 2)])
+        c = nrn_class(r)
+        keep.append(c is not None)
+        cls_of.append(c)
+    added, lines, snaps = bridge_gaps(full, keep, radius_km=BRIDGE_KM)
+    segs = []
+    for i, k in enumerate(keep):
+        if k:
+            r = nrn["roads"][i]
+            segs.append(((cls_of[i], nrn_name(r), r.get("oneway") is not False), lines[i]))
+    # the class of the highway at each subset node (the lowest, where several meet)
+    node_cls = {}
+    for i, k in enumerate(keep):
+        if k:
+            for p in (lines[i][0], lines[i][-1]):
+                q = node_key(p)
+                node_cls[q] = min(node_cls.get(q, 9), cls_of[i])
+    for i, start in added.items():
+        # a real road joining two highway pieces (a ramp, a town street a highway runs on, a border join): drawn in
+        # the class of the highway it continues, under its own number or name when it has one
+        r = nrn["roads"][i] if i < len(full) else None
+        c = node_cls.get(start, 1) if start is not None else min(node_cls.get(node_key(lines[i][0]), 9),
+                                                                 node_cls.get(node_key(lines[i][-1]), 9))
+        segs.append(((c if c < 9 else 1, nrn_name(r) if r else None, bool(r) and r.get("oneway") is not False),
+                     lines[i]))
+    print(f"    national roads: {sum(keep)} highway chains + {len(added)} joining roads ({snaps} end-point snaps)")
+    return [(cls, nm, pts, ow) for (cls, nm, ow), pts in chain_segments(segs)]
+
+
+def build_roads(grid, proj, owner, items):
     cls_of = defaultdict(lambda: 9)
     names = defaultdict(Counter)
-    for f in ne["roads"]:
-        cls = road_class(f)
-        if cls is None:
-            continue
-        name = _route_name(f["level"], f["name"])
-        for line in f["lines"]:
-            pts = [proj(lon, lat) for lon, lat in line]
-            for run in sample_cells(grid, pts):
-                for a, b in links_of(grid, run):
-                    if owner[a] < 0 and owner[b] < 0:
-                        continue
-                    if owner[a] == -2 or owner[b] == -2:
-                        continue  # into the United States
-                    if cls < cls_of[(a, b)]:
-                        cls_of[(a, b)] = cls
-                        names[(a, b)].clear()
-                    if cls == cls_of[(a, b)] and name:
-                        names[(a, b)][name] += 1
+    for cls, name, line, _oneway in items:
+        pts = [proj(lon, lat) for lon, lat in line]
+        for run in sample_cells(grid, pts):
+            for a, b in links_of(grid, run):
+                if owner[a] < 0 and owner[b] < 0:
+                    continue
+                if owner[a] == -2 or owner[b] == -2:
+                    continue  # into the United States
+                if cls < cls_of[(a, b)]:
+                    cls_of[(a, b)] = cls
+                    names[(a, b)].clear()
+                if cls == cls_of[(a, b)] and name:
+                    names[(a, b)][name] += 1
     roads = []
     for (a, b), cls in sorted(cls_of.items()):
         nm = min(names[(a, b)], key=_route_key) if names[(a, b)] else None
@@ -255,30 +317,24 @@ def _simplify(pts, tol):
     return [p for p, k in zip(pts, keep) if k]
 
 
-def build_road_lines(grid, proj, owner, ne, foreign_idx, cities):
-    """The roads as real lines (Natural Earth 1:10m, simplified to 0.4 km), Canadian parts only, plus a short spur from
-    each city's real position on a road to its tile at the hex centre, so every road visibly reaches the city."""
-    out = []
-    for f in ne["roads"]:
-        cls = road_class(f)
-        if cls is None:
-            continue
-        name = _route_name(f["level"], f["name"])
-        for line in f["lines"]:
-            run = []
-            for lon, lat in line:
-                x, y = proj(lon, lat)
-                c = grid.cell_at(x, y)
-                inside = c >= 0 and foreign_idx.locate(x, y) < 0
-                if inside:
-                    run.append((x, y))
-                elif run:
-                    if len(run) > 1:
-                        out.append([cls, name, run])
-                    run = []
-            if len(run) > 1:
-                out.append([cls, name, run])
-    lines = [[cls, nm, [round(v, 2) for p in _simplify(pts, 0.4) for v in p]] for cls, nm, pts in out]
+def build_road_lines(grid, proj, items, cities):
+    """The roads as real lines (NRN centrelines, simplified to NATIONAL_SIMPLIFY_KM with junctions pinned), plus a
+    short spur from each city's real position on a road to its tile at the hex centre, so every road visibly reaches
+    the city. NRN covers Canada only, so nothing needs clipping at the border."""
+    proj_lines = [{"key": (cls, nm), "oneway": ow, "pts": [proj(lon, lat) for lon, lat in line]}
+                  for cls, nm, line, ow in items]
+    proj_lines, n_moved = collapse_carriageways(proj_lines)
+    print(f"    divided highways: {n_moved} carriageways moved onto their pair's centreline")
+    lines = []
+    for ln in proj_lines:
+        cls, nm = ln["key"]
+        flat = [round(v, 2) for p in _simplify(ln["pts"], NATIONAL_SIMPLIFY_KM) for v in p]
+        if len(flat) > 4 or (len(flat) == 4 and flat[:2] != flat[2:]):
+            lines.append([cls, nm, flat])
+    boxes = []
+    for _cls, _nm, flat in lines:
+        xs, ys = flat[0::2], flat[1::2]
+        boxes.append((min(xs), min(ys), max(xs), max(ys)))
     roads_only = len(lines)
     spurs = 0
     for c in cities:
@@ -287,6 +343,9 @@ def build_road_lines(grid, proj, owner, ne, foreign_idx, cities):
         tx, ty = grid.center(*grid.col_row(c["cell"]))
         best = None  # (distance, line index, segment index, x, y): the nearest point ON a road, not just a vertex
         for li in range(roads_only):
+            x0, y0, x1, y1 = boxes[li]
+            if c["x"] < x0 - 20 or c["x"] > x1 + 20 or c["y"] < y0 - 20 or c["y"] > y1 + 20:
+                continue
             flat = lines[li][2]
             for i in range(0, len(flat) - 2, 2):
                 ax, ay, bx, by = flat[i], flat[i + 1], flat[i + 2], flat[i + 3]
@@ -310,25 +369,38 @@ def build_road_lines(grid, proj, owner, ne, foreign_idx, cities):
     return lines, spurs
 
 
-def build_rail(grid, proj, owner, ne, foreign_idx):
+def build_rail(grid, proj, owner, tracks):
+    """NRWN main and connecting track → hex links by tier (the lowest tier wins where two lines share a link)."""
     tier_of = {}
-
-    def keep(x, y):
-        return foreign_idx.locate(x, y) < 0
-
-    for f in ne["rail"]:
-        sr = f["scalerank"] if f["scalerank"] is not None else 99
-        if sr > RAIL_MAX_SCALERANK:
-            continue
-        tier = 0 if sr <= RAIL_MAIN_SCALERANK else 1
-        for line in f["lines"]:
-            pts = [proj(lon, lat) for lon, lat in line]
-            for run in sample_cells(grid, pts, keep):
-                for a, b in links_of(grid, run):
-                    if owner[a] == -2 or owner[b] == -2 or (owner[a] < 0 and owner[b] < 0):
-                        continue
-                    tier_of[(a, b)] = min(tier, tier_of.get((a, b), 9))
+    for t in tracks:
+        f = t["pts"]
+        pts = [proj(f[i], f[i + 1]) for i in range(0, len(f), 2)]
+        for run in sample_cells(grid, pts):
+            for a, b in links_of(grid, run):
+                if owner[a] == -2 or owner[b] == -2 or (owner[a] < 0 and owner[b] < 0):
+                    continue
+                tier_of[(a, b)] = min(t["tier"], tier_of.get((a, b), 9))
     return [[a, b, t] for (a, b), t in sorted(tier_of.items())]
+
+
+def build_rail_lines(proj, tracks):
+    """NRWN track as real lines, re-joined on tier alone so a line keeps going where only its operator or
+    subdivision changes; junctions stay shared end points."""
+    segs = []
+    for t in tracks:
+        f = t["pts"]
+        segs.append(((t["tier"],), [(f[i], f[i + 1]) for i in range(0, len(f), 2)]))
+    # double track (two main tracks side by side) moves onto its centreline like a divided highway
+    lines = [{"key": (tier,), "oneway": True, "pts": [proj(lon, lat) for lon, lat in line]}
+             for (tier,), line in chain_segments(segs)]
+    lines, n_moved = collapse_carriageways(lines, max_sep=0.08)
+    print(f"    rail: {n_moved} parallel tracks moved onto their pair's centreline")
+    out = []
+    for ln in lines:
+        flat = [round(v, 2) for p in _simplify(ln["pts"], NATIONAL_SIMPLIFY_KM) for v in p]
+        if len(flat) > 4 or (len(flat) == 4 and flat[:2] != flat[2:]):
+            out.append([ln["key"][0], None, flat])
+    return out
 
 
 # ------------------------------------------------------------------ sites
@@ -451,6 +523,42 @@ def build_airports(loc: Locator, data: dict) -> list[dict]:
     return out
 
 
+def put_on_islands(grid: HexGrid, sites: list[dict]) -> list[str]:
+    """A port or airport on a small island that the map draws enlarged in the water (islands.json shape: Billy Bishop
+    on the Toronto Islands) is drawn on that drawn island: island = its id, ix, iy = the same point of the drawn shape,
+    icell = the hex under it. x, y and cell stay the real ones."""
+    from ..core.geo import ring_contains
+
+    path = WEB_DATA / "islands.json"
+    if not path.exists():
+        return []
+    moved = []
+    for isl in json.loads(path.read_text())["islands"]:
+        sh = isl.get("shape")
+        if not isl.get("drawn") or not sh:
+            continue
+        cx, cy = sh["real"]
+        rings = [[(cx + f[k], cy + f[k + 1]) for k in range(0, len(f) - 1, 2)] for f in sh["rings"]]
+        for site in sites:
+            x, y = site.get("x"), site.get("y")
+            if x is None or "island" in site:
+                continue
+            # on the island, or within ISLAND_SNAP_KM of its shore (the outlines are generalised); ports are on the
+            # mainland harbour unless they are inside the outline itself
+            inside = any(ring_contains(r, x, y) for r in rings) or "hub" in site and any(
+                min(math.hypot(px - x, py - y) for px, py in r) <= ISLAND_SNAP_KM for r in rings)
+            if not inside:
+                continue
+            ix, iy = isl["dx"] + sh["k"] * (x - cx), isl["dy"] + sh["k"] * (y - cy)
+            site.update({"island": isl["id"], "island_name": isl["name"], "ix": round(ix, 2), "iy": round(iy, 2),
+                         "icell": grid.cell_at(ix, iy)})
+            moved.append(f"{site.get('name')} → {isl['name']}")
+    return moved
+
+
+ISLAND_SNAP_KM = 0.3
+
+
 def _int(v):
     return None if v is None else int(round(v))
 
@@ -461,37 +569,77 @@ def _int(v):
 def build() -> None:
     world = load_interim("_world")
     grid, proj, owner = HexGrid(**world["grid"]), MapProjection(**world["projection"]), world["owner"]
-    ne = load_interim("natural_earth_roads")
     foreign = load_interim("natural_earth")["countries"]
     foreign_idx = ShapeIndex([Shape([[proj(lon, lat) for lon, lat in r] for r in c["rings"]]) for c in foreign],
                              cell_km=100)
-    roads = build_roads(grid, proj, owner, ne)
+    nrn_p = load_interim_payload("nrn_roads")
+    nrn = nrn_p["data"]
+    items = national_roads(nrn)
+    roads = build_roads(grid, proj, owner, items)
     cities_doc = json.loads((WEB_DATA / "cities.json").read_text())
-    road_lines, spurs = build_road_lines(grid, proj, owner, ne, foreign_idx, cities_doc)
-    rail = build_rail(grid, proj, owner, ne, foreign_idx)
+    road_lines, spurs = build_road_lines(grid, proj, items, cities_doc)
+    ferry_lines = []
+    for f in nrn["ferries"]:
+        p = f["pts"]
+        pts = [proj(p[i], p[i + 1]) for i in range(0, len(p), 2)]
+        flat = [round(v, 2) for q in _simplify(pts, NATIONAL_SIMPLIFY_KM) for v in q]
+        if len(flat) >= 4:
+            ferry_lines.append([f.get("name") or (f"Hwy {f['route']}" if f.get("route") else None), flat])
+    nrwn_p = load_interim_payload("nrwn_rail")
+    tracks = nrwn_p["data"]["tracks"]
+    rail = build_rail(grid, proj, owner, tracks)
+    rail_lines = build_rail_lines(proj, tracks)
+    stations = []
+    for st in nrwn_p["data"]["stations"]:
+        x, y = proj(st["lon"], st["lat"])
+        stations.append({"name": st["name"], "x": round(x, 2), "y": round(y, 2), "services": st["services"]})
 
     loc = Locator(world, grid, proj, foreign_idx)
     ports_p = load_interim_payload("canada_ports")
     air_p = load_interim_payload("statcan_airports")
     ports = build_ports(loc, ports_p["data"])
     airports = build_airports(loc, air_p["data"])
+    on_isl = put_on_islands(grid, ports + airports)
 
-    ne_vintage = load_interim_payload("natural_earth_roads")["vintage"]
     doc = {
         "version": 1,
-        "vintage": {"roads": ne_vintage, "rail": ne_vintage, "ports": ports_p["vintage"], "airports": air_p["vintage"]},
-        "sources": ["natural_earth_roads", "canada_ports", "statcan_airports"],
+        "vintage": {"roads": nrn_p["vintage"], "rail": nrwn_p["vintage"], "ports": ports_p["vintage"],
+                    "airports": air_p["vintage"]},
+        "sources": ["nrn_roads", "nrwn_rail", "canada_ports", "statcan_airports"],
         "rules": RULES,
         "road_classes": ROAD_CLASSES,
         "rail_tiers": RAIL_TIERS,
         "hubs": HUBS,
         "roads": roads,
-        "road_lines": road_lines,
         "rail": rail,
         "ports": ports,
         "airports": airports,
     }
     write_web("infrastructure.json", doc)
+    # The real lines are too big for the eager file: they load right after the first frame (the map draws the hex
+    # links until then).
+    write_web("roads.json", {
+        "version": 1,
+        "vintage": nrn_p["vintage"],
+        "vintage_rail": nrwn_p["vintage"],
+        "sources": ["nrn_roads", "nrwn_rail"],
+        "rule": RULES["roads"],
+        "rule_rail": RULES["rail"],
+        "road_classes": ROAD_CLASSES,
+        "rail_tiers": RAIL_TIERS,
+        # lines: [… , flat] with flat encoded (LINE_UNIT_KM integers, first point absolute, then deltas); the app's
+        # loadData decodes them back to map km
+        "line_encoding": "delta",
+        "unit_km": LINE_UNIT_KM,
+        "road_lines": [ln[:-1] + [encode_flat(ln[-1])] for ln in road_lines],
+        "ferry_lines": [ln[:-1] + [encode_flat(ln[-1])] for ln in ferry_lines],
+        "rail_lines": [ln[:-1] + [encode_flat(ln[-1])] for ln in rail_lines],
+        "stations": stations,
+    })
+    print(f"    roads.json: {len(road_lines)} lines ({spurs} city spurs), {len(ferry_lines)} ferry lines, "
+          f"{len(rail_lines)} rail lines, {len(stations)} passenger stations")
+    if on_isl:
+        print(f"    drawn on their island: {', '.join(on_isl)}")
     road_cells = {c for a, b, *_ in roads for c in (a, b) if owner[c] >= 0}
     rail_cells = {c for a, b, _ in rail for c in (a, b) if owner[c] >= 0}
     land = sum(1 for o in owner if o >= 0)
@@ -617,4 +765,115 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
     size = path.stat().st_size
     if size > 300_000:
         out.append(("WARN", f"infrastructure.json is {size / 1e3:.0f} kB (eager files should stay under ~300 kB)"))
+    return out + check_roads(web_dir)
+
+
+def road_components(lines: list, ferries: list, ferry_reach_km: float = 10.0):
+    """Union-find over road vertices (lines join where they share a point); ferries join their pieces to each other
+    and each ferry end to the nearest road vertex within `ferry_reach_km`. Returns (find, vertices, nearest)."""
+    parent = {}
+
+    def find(a):
+        while parent.setdefault(a, a) != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+
+    def add(flat):
+        first = (flat[0], flat[1])
+        for i in range(2, len(flat), 2):
+            parent[find((flat[i], flat[i + 1]))] = find(first)
+
+    for _c, _n, flat in lines:
+        add(flat)
+    verts = list(parent)
+    cell = 5.0
+    grid = defaultdict(list)
+    for p in verts:
+        grid[(int(p[0] // cell), int(p[1] // cell))].append(p)
+
+    def nearest(x, y, r):
+        best, k = None, int(r // cell) + 1
+        gx, gy = int(x // cell), int(y // cell)
+        for dx in range(-k, k + 1):
+            for dy in range(-k, k + 1):
+                for p in grid[(gx + dx, gy + dy)]:
+                    d = math.hypot(p[0] - x, p[1] - y)
+                    if d <= r and (best is None or d < best[0]):
+                        best = (d, p)
+        return best
+
+    for _n, flat in ferries:
+        add(flat)
+    for _n, flat in ferries:
+        for ex, ey in ((flat[0], flat[1]), (flat[-2], flat[-1])):
+            hit = nearest(ex, ey, ferry_reach_km)
+            if hit:
+                parent[find((ex, ey))] = find(hit[1])
+    return find, verts, nearest
+
+
+LINE_UNIT_KM = 0.01  # roads.json lines: integer 10 m units, the first point absolute, then deltas
+LINE_FIELDS = ("road_lines", "ferry_lines", "rail_lines")
+
+
+def encode_flat(f: list) -> list[int]:
+    """[x0, y0, x1, y1 …] map km → [x0, y0, dx1, dy1 …] integers of LINE_UNIT_KM (smaller once compressed)."""
+    q = [round(v / LINE_UNIT_KM) for v in f]
+    return q[:2] + [q[i] - q[i - 2] for i in range(2, len(q))]
+
+
+def decode_flat(e: list) -> list[float]:
+    out, x, y = [], 0, 0
+    for i in range(0, len(e) - 1, 2):
+        x, y = (e[0], e[1]) if i == 0 else (x + e[i], y + e[i + 1])
+        out += [round(x * LINE_UNIT_KM, 2), round(y * LINE_UNIT_KM, 2)]
+    return out
+
+
+def decode_roads(doc: dict) -> dict:
+    """roads.json with its encoded lines (line_encoding "delta") turned back into flat km lists, in place."""
+    if doc.get("line_encoding") == "delta":
+        for k in LINE_FIELDS:
+            doc[k] = [ln[:-1] + [decode_flat(ln[-1])] for ln in doc.get(k) or []]
+        doc["line_encoding"] = None
+    return doc
+
+
+def check_roads(web_dir: Path) -> list[tuple[str, str]]:
+    """roads.json: shape, and the network's connections: every city must reach the main network (by road, or by road
+    and ferry), as it does in reality."""
+    path = Path(web_dir) / "roads.json"
+    if not path.exists():
+        return [("NOTE", "roads.json not built (optional; run: build infrastructure)")]
+    doc = decode_roads(json.loads(path.read_text()))
+    out = []
+    lines, ferries = doc.get("road_lines"), doc.get("ferry_lines")
+    if not isinstance(lines, list) or not isinstance(ferries, list):
+        return [("FAIL", "roads.json needs road_lines and ferry_lines lists")]
+    ncls = len(doc.get("road_classes") or [])
+    for ln in lines:
+        if not (isinstance(ln, list) and len(ln) == 3 and ln[0] in range(ncls) and isinstance(ln[2], list)
+                and len(ln[2]) >= 4 and len(ln[2]) % 2 == 0):
+            out.append(("FAIL", f"roads.json: bad road line {str(ln)[:80]}"))
+            break
+    if any(lv == "FAIL" for lv, _ in out) or not lines:
+        return out
+    find, verts, nearest = road_components(lines, ferries)
+    comps = Counter(find(p) for p in verts)
+    main, main_n = comps.most_common(1)[0]
+    out.append(("PASS" if main_n / len(verts) > 0.95 else "WARN",
+                f"roads.json: {len(lines)} lines, {len(ferries)} ferry lines; {len(comps)} connected pieces, the main "
+                f"one holds {main_n / len(verts):.1%} of road vertices"))
+    cpath = Path(web_dir) / "cities.json"
+    if cpath.exists():
+        cities = json.loads(cpath.read_text())
+        off = []
+        for c in cities:
+            hit = nearest(c["x"], c["y"], 25.0)
+            if not hit or find(hit[1]) != main:
+                off.append(c.get("name"))
+        out.append(("PASS" if not off else "WARN",
+                    f"roads.json: {len(cities) - len(off)} of {len(cities)} cities reach the main road network"
+                    + (f"; not: {', '.join(map(str, off[:12]))}" if off else "")))
     return out

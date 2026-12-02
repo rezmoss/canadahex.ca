@@ -86,3 +86,22 @@ class IslandsCurated(_Curated):
         d = self._load()
         print(f"    {len(d)} islands ({sum(i['kind'] == 'large' for i in d)} large)")
         return {"vintage": "Atlas of Canada islands; 2021 Census", "_files": [], "islands": d}
+
+
+class LandmarkPoints(_Curated):
+    file = "landmark_points.json"
+    info = SourceInfo(
+        id="landmark_points",
+        title="Real points of the city landmarks",
+        publisher="The landmarks' own sites and map listings",
+        homepage="https://www.pc.gc.ca/en/lhn-nhs",
+        license="Facts (coordinates)",
+        description="Latitude and longitude of each city's best-known landmark, where the map stands its picture "
+        "at the closest zooms, and of each big city's downtown core, where its towers crowd.",
+        used_for=["City landmarks at their real points"],
+    )
+
+    def process(self):
+        d = self._load()
+        return {"vintage": "2026", "_files": [], "points": d["points"], "centres": d.get("centres", {}),
+                "famous": d.get("famous", [])}

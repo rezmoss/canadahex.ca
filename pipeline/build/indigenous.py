@@ -3,7 +3,8 @@
 Each land hex is sampled on a 2 km lattice; the share of its points inside any parcel is the hex's covered share, and
 the group with more of those points is its group. Every parcel also gets a marker point inside its own outline (the
 inside sample nearest the middle of its inside samples), so the many reserves far smaller than a 1,600 km² hex can be
-found and named; a point that falls off the map's land hexes is moved to the nearest one, and says so.
+found and named; every marker is at its real point (one that falls off the old hex map's land is filed under the
+nearest land hex, for the hex lens).
 
 Two groups, from an explicit list of CLSS types (an unknown type stops the build so it gets a reviewed label):
 reserves and other First Nations lands (Indian reserves; Kanesatake's interim land base; Sechelt lands) and lands
@@ -23,7 +24,7 @@ from .cities import nearest_land
 from .world import hex_lattice
 
 REQUIRES = ["_world", "clss_indigenous"]
-PRODUCES = ["indigenous.json"]
+PRODUCES = ["indigenous.json", "indigenous_shapes.json"]
 
 STEP_KM = 2.0
 GROUP_OF = {"IR": "reserve", "IL": "reserve", "SHL": "reserve",
@@ -125,22 +126,42 @@ def build() -> None:
         x, y = marker(shapes[k])
         cell = grid.cell_at(x, y)
         off = cell < 0 or owner[cell] < 0
-        if off:  # on an islet or shore the hex map draws as water: shown on the nearest land hex instead
+        if off:  # on an islet or shore the hex map draws as water: filed under the nearest land hex, drawn at its point
             cell = nearest_land(grid, owner, max(cell, 0), x, y, -1)
             if cell >= 0:
-                x, y = grid.center(*grid.col_row(cell))
                 moved += 1
         parcels.append({"id": l["id"], "name": title(l["name"]), "type": l["type"], "group": group_of[k],
                         "province": l["province"], "area_km2": l["area_km2"], "x": round(x, 3), "y": round(y, 3),
-                        "cell": cell if cell >= 0 else None, "moved": off})
+                        "cell": cell if cell >= 0 else None, "moved": False})
     write_web("indigenous.json", {
         "version": 1, "vintage": p["vintage"], "sources": ["clss_indigenous"], "rule": RULE,
         "note": NOTE.format(extra="".join(f" Left out: {title(l['name'])} ({QUARANTINE[l['name']]})." for l in left_out)),
         "types": types, "groups": GROUPS, "parcels": parcels,
         "hex_columns": ["cell", "share", "group", "parcels"], "hexes": hexes})
+    # the real outlines, for the real map (loaded when the layer is on): rings flat [x0, y0, dx, dy …] in 10 m units
+    from ..core.polyclip import simplify_ring
+    outlines = {}
+    n_pts = 0
+    for k, l in enumerate(lands):
+        rings = []
+        for r in shapes[k].rings:
+            q = simplify_ring(r[:-1] if r[0] == r[-1] else r, 0.08)
+            q = [(round(x * 100), round(y * 100)) for x, y in q]
+            q = [pt for j, pt in enumerate(q) if j == 0 or pt != q[j - 1]]
+            if len(q) >= 3:
+                enc = [q[0][0], q[0][1]]
+                for j in range(1, len(q)):
+                    enc += [q[j][0] - q[j - 1][0], q[j][1] - q[j - 1][1]]
+                rings.append(enc)
+                n_pts += len(q)
+        if rings:
+            outlines[l["id"]] = rings
+    write_web("indigenous_shapes.json", {"version": 1, "unit_km": 0.01, "sources": ["clss_indigenous"],
+                                         "rule": "CLSS outlines simplified to 80 m.", "shapes": outlines})
+    print(f"    real outlines: {len(outlines)} parcels, {n_pts} points")
     full = sum(1 for h in hexes if h[1] >= 0.5)
     print(f"    {len(parcels)} parcels; {len(hexes)} hexes touched, {full} at least half covered; "
-          f"{moved} markers moved onto the nearest land hex; left out {[l['name'] for l in left_out]}")
+          f"{moved} markers filed under the nearest land hex (drawn at their point); left out {[l['name'] for l in left_out]}")
 
 
 def check(web_dir: Path) -> list[tuple[str, str]]:

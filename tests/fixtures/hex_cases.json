@@ -1,5 +1,5 @@
 {
- "description": "Golden cases for pipeline/core/hexgrid.py and web/js/hex.js (cellAt uses Math.round = floor(x + 0.5)).",
+ "description": "Golden cases for pipeline/core/hexgrid.py and static/js/hex.js (cellAt uses Math.round = floor(x + 0.5)).",
  "grid": {
   "radius": 25.0,
   "cols": 12,

@@ -22,9 +22,10 @@
 // The moving things are drawings; where they go and how often follows the data above.
 
 import { esc } from "../../format.js";
-import { smoothRoads } from "../../render/art/improvements.js";
+import { smoothRoads, roadWidths, MINOR_MIN_RPX } from "../../render/art/improvements.js";
 import { airportSpot } from "../../render/art/city.js";
 import { LANG, t as tt } from "../../i18n.js";
+import { asset } from "../../assets.js";
 
 const FPS = 30;
 const TAU = Math.PI * 2;
@@ -52,7 +53,7 @@ const PICS = new Map();
 function pic(dir, name) {
   const key = `${dir}/${name}`;
   let im = PICS.get(key);
-  if (!im) { im = new Image(); im.decoding = "async"; im.src = new URL(`../../../img/sprites/${dir}/${name}.webp`, import.meta.url).href; PICS.set(key, im); }
+  if (!im) { im = new Image(); im.decoding = "async"; im.src = asset(`img/sprites/${dir}/${name}.webp`); PICS.set(key, im); }
   return im.complete && im.naturalWidth ? im : null;
 }
 // Length in css px at the base zoom.
@@ -82,6 +83,11 @@ export function install(app) {
   app.loadData("wonders").then((d) => {
     parks = (d?.wonders || []).filter((p) => p.rule === "national_park" && p.metrics?.visits > 0 && p.cell != null)
       .map((p) => ({ ...p, cells: p.cells?.length ? p.cells : [p.cell] }));
+  }, () => {});
+  let roadLines = null, railLines = null; // roads.json: the real road and rail lines traffic runs on (null until loaded)
+  app.loadData("roads").then((d) => {
+    roadLines = d?.road_lines || null; roadNet = null;
+    railLines = d?.rail_lines || null; railNet = null; trains = [];
   }, () => {});
   app.loadData("infrastructure").then((d) => {
     infra = d;
@@ -170,10 +176,10 @@ export function install(app) {
   const isWater = (c) => c >= 0 && owner[c] < 0 && water[c] > 0;
 
   // --- agent state (declared before the switch: restoring it from the URL calls reset() right away) ------------
-  let ships = [], smoke = [], cars = [], trains = [], fireSmoke = [], machines = [], walkers = [];
+  let ships = [], smoke = [], cars = [], trains = [], steam = [], fireSmoke = [], machines = [], walkers = [];
   let lastT = 0, busy = true;
   const smokeClock = new Map();
-  function reset() { ships = []; smoke = []; cars = []; trains = []; fireSmoke = []; machines = []; walkers = []; smokeClock.clear(); }
+  function reset() { ships = []; smoke = []; cars = []; trains = []; steam = []; fireSmoke = []; machines = []; walkers = []; smokeClock.clear(); }
 
   // --- ticker ----------------------------------------------------------------------------------------------------
   let raf = 0, lastTick = 0;
@@ -260,7 +266,7 @@ export function install(app) {
       const P = periodOf(a);
       // an airport built into a city tile: its runway there, along the tile's street axis
       let spot = null;
-      if (it.onTile) {
+      if (it.onTile && !app.realGeo?.active(v.Rpx)) {
         const b = Math.round(Math.log2(v.Rpx) * 4);
         if (it._spotB !== b) { it._spot = airportSpot(it.onTile, R, v.Rpx); it._spotB = b; }
         spot = it._spot;
@@ -323,11 +329,14 @@ export function install(app) {
 
   // --- ships -----------------------------------------------------------------------------------------------------
   const shipWater = (c) => isWater(c) && (water[c] === 3 || (water[c] === 2 && ["pacific", "atlantic", "estuary"].includes(seaRegion(c).region)));
+  // On the real map a ship also keeps to the real water (the sea and lakes the map draws), not just to water hexes.
+  const realWet = (x, y) => !app.realGeo?.active(R * app.cam.scale) || app.realGeo.isWater(x, y);
   function clearLine(x0, y0, x1, y1) {
     const n = Math.max(8, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / (R * 0.04))); // dense enough to catch a corner
     for (let k = 1; k <= n; k++) {
-      const c = grid.cellAt(x0 + ((x1 - x0) * k) / n, y0 + ((y1 - y0) * k) / n);
-      if (!shipWater(c)) return false;
+      const x = x0 + ((x1 - x0) * k) / n, y = y0 + ((y1 - y0) * k) / n;
+      if (!shipWater(grid.cellAt(x, y))) return false;
+      if ((k % 3 === 0 || k === n) && !realWet(x, y)) return false;
     }
     return true;
   }
@@ -394,12 +403,13 @@ export function install(app) {
       const c = pick(start);
       const lake = water[c] === 3;
       const sh = { x: grid.cx(c), y: grid.cy(c), life: 40 + Math.random() * 60,
+        ok: realWet(grid.cx(c), grid.cy(c)),
         kind: fish ? ({ trap: "lobster", trawler: "trawler", seiner: "seiner" }[fish.gear] || "trawler") : shipKind(lake, fromPort, c),
         speed: 0 };
       if (fish) sh.gear = fish.gear;
       sh.speed = ({ container: 7, tanker: 6, laker: 6, bulk: 6, cruise: 7, ferry: 8, icebreaker: 5, tug: 5, yacht: 7, sailboat: 4,
         trawler: 5, lobster: 5, seiner: 5 }[sh.kind] || 6) * (0.8 + Math.random() * 0.4);
-      if (newLeg(sh)) ships.push(sh);
+      if (sh.ok && newLeg(sh)) ships.push(sh);
     }
     for (const sh of ships) {
       sh.life -= dt;
@@ -412,7 +422,7 @@ export function install(app) {
       sh.ang += clamp(diff, -0.5 * dt, 0.5 * dt);
       const step = Math.min(d, sh.speed * 0.5 * dt * (Math.abs(diff) > 1 ? 0.5 : 1)); // half the old pace; slower in a turn
       const nx = sh.x + Math.cos(sh.ang) * step, ny = sh.y + Math.sin(sh.ang) * step;
-      if (shipWater(grid.cellAt(nx, ny))) { sh.x = nx; sh.y = ny; } else if (!newLeg(sh)) sh.life = 0;
+      if (shipWater(grid.cellAt(nx, ny)) && realWet(nx, ny)) { sh.x = nx; sh.y = ny; } else if (!newLeg(sh)) sh.life = 0;
       ship(ctx, sh, v);
     }
   }
@@ -642,15 +652,16 @@ export function install(app) {
     setSeg(vh, adj, off);
     return vh;
   }
-  // Traffic on the real road lines (infrastructure.json road_lines): a graph of their vertices, lines joined where
+  // Traffic on the real road lines (roads.json road_lines): a graph of their vertices, lines joined where
   // they share a point. Cars, SUVs, pickups, trucks, buses… pick a way at each junction; right-hand lane.
   const TRAFFIC_RPX = 28; // below this the roads are too thin for a car to sit on them
   let roadNet = null;
   function roadGraph() {
-    if (roadNet || !infra?.road_lines) return roadNet;
+    const lines = roadLines || infra?.road_lines;
+    if (roadNet || !lines) return roadNet;
     const nodes = new Map(); // "x,y" → {x, y, nb: [{to, cls}]}
     const node = (x, y) => { const k = `${x},${y}`; let n = nodes.get(k); if (!n) nodes.set(k, (n = { x, y, nb: [] })); return n; };
-    for (const [cls, , f] of smoothRoads(infra.road_lines)) { // the same smoothed lines the map draws
+    for (const [cls, , f] of smoothRoads(lines)) { // the same smoothed lines the map draws
       for (let i = 0; i + 3 < f.length; i += 2) {
         const a = node(f[i], f[i + 1]), b = node(f[i + 2], f[i + 3]);
         if (a === b) continue;
@@ -660,23 +671,71 @@ export function install(app) {
     roadNet = { nodes: [...nodes.values()] };
     return roadNet;
   }
+  // Trains on the real track (roads.json rail_lines): the same kind of vertex graph as the roads. A train keeps to the
+  // straightest way on at each junction (trains do not take sharp turns), and turns back at the end of a line.
+  let railNet = null;
+  function railGraph() {
+    if (railNet || !railLines) return railNet;
+    const nodes = new Map();
+    const node = (x, y) => { const k = `${x},${y}`; let n = nodes.get(k); if (!n) nodes.set(k, (n = { x, y, nb: [] })); return n; };
+    for (const [cls, , f] of smoothRoads(railLines)) {
+      for (let i = 0; i + 3 < f.length; i += 2) {
+        const a = node(f[i], f[i + 1]), b = node(f[i + 2], f[i + 3]);
+        if (a === b) continue;
+        a.nb.push({ to: b, cls }); b.nb.push({ to: a, cls });
+      }
+    }
+    railNet = { nodes: [...nodes.values()] };
+    return railNet;
+  }
+  const lineRail = {
+    spawn(net, v, maxCls) {
+      const vis = net.nodes.filter((n) => inView(v, n.x, n.y) && n.nb.some((e) => e.cls <= maxCls));
+      if (!vis.length) return null;
+      const a = pick(vis), e = pick(a.nb.filter((q) => q.cls <= maxCls));
+      return { line: true, a, b: e.to, cls: e.cls, u: 0 };
+    },
+    advance(tr, dist, maxCls) {
+      while (dist > 0) {
+        const seg = Math.hypot(tr.b.x - tr.a.x, tr.b.y - tr.a.y) || 1e-6;
+        const left = (1 - tr.u) * seg;
+        if (dist < left) { tr.u += dist / seg; return; }
+        dist -= left;
+        const hx = (tr.b.x - tr.a.x) / seg, hy = (tr.b.y - tr.a.y) / seg;
+        let best = null, bestDot = -2;
+        for (const e of tr.b.nb) {
+          if (e.to === tr.a || e.cls > maxCls) continue;
+          const L = Math.hypot(e.to.x - tr.b.x, e.to.y - tr.b.y) || 1e-6;
+          const dot = ((e.to.x - tr.b.x) * hx + (e.to.y - tr.b.y) * hy) / L;
+          if (dot > bestDot) { bestDot = dot; best = e; }
+        }
+        const e = best || { to: tr.a, cls: tr.cls }; // end of the line: back the way it came
+        tr.a = tr.b; tr.b = e.to; tr.cls = e.cls; tr.u = 0;
+      }
+    },
+    pos(tr) {
+      return [tr.a.x + (tr.b.x - tr.a.x) * tr.u, tr.a.y + (tr.b.y - tr.a.y) * tr.u, Math.atan2(tr.b.y - tr.a.y, tr.b.x - tr.a.x)];
+    },
+  };
   function drawTraffic(ctx, v, dt) {
     const net = roadGraph();
     if (v.Rpx < TRAFFIC_RPX || !net) { cars = []; return; }
+    const maxCls = v.Rpx >= MINOR_MIN_RPX ? 2 : 1; // only on roads drawn at this zoom
+    cars = cars.filter((c) => c.cls <= maxCls);
     const pad = R;
     cars = cars.filter((c) => inView(v, c.b.x, c.b.y, pad) || inView(v, c.a.x, c.a.y, pad));
     const want = clamp(Math.round(((v.x1 - v.x0) * (v.y1 - v.y0)) / (R * R * 5)), 3, 22);
     if (cars.length < want && Math.random() < 0.3) {
-      const vis = net.nodes.filter((n) => n.nb.length && inView(v, n.x, n.y));
+      const vis = net.nodes.filter((n) => inView(v, n.x, n.y) && n.nb.some((q) => q.cls <= maxCls));
       if (vis.length) {
-        const a = pick(vis), e = pick(a.nb);
+        const a = pick(vis), e = pick(a.nb.filter((q) => q.cls <= maxCls));
         const [kind, , len] = weighted(VEH.map((q) => [q, q[1]]));
         // half the earlier pace: about 4 km per second of animation for cars, 3 for heavy trucks and buses
         const heavy = len > 14;
         cars.push({ a, b: e.to, cls: e.cls, u: Math.random(), kind, len, speed: (heavy ? 3 : 4.5) * (0.8 + Math.random() * 0.4), color: pick(CAR_COLORS) });
       }
     }
-    const W = { 0: clamp(v.Rpx * 0.095, 1.7, 24), 1: clamp(v.Rpx * 0.06, 1.1, 15) }; // road widths in css px (roadWidths)
+    const W = roadWidths(v.Rpx), RW = { 0: W.inter, 1: W.major, 2: W.minor }; // road widths in css px
     for (const c of cars) {
       let d = c.speed * dt;
       while (d > 0) {
@@ -684,14 +743,14 @@ export function install(app) {
         const left = (1 - c.u) * seg;
         if (d < left) { c.u += d / seg; d = 0; break; }
         d -= left;
-        const next = c.b.nb.filter((e) => e.to !== c.a);
+        const next = c.b.nb.filter((e) => e.to !== c.a && e.cls <= maxCls);
         const e = next.length ? (next.find((q) => q.cls === c.cls && Math.random() < 0.7) || pick(next)) : { to: c.a, cls: c.cls };
         c.a = c.b; c.b = e.to; c.cls = e.cls; c.u = 0;
       }
       const x = c.a.x + (c.b.x - c.a.x) * c.u, y = c.a.y + (c.b.y - c.a.y) * c.u;
       const ang = Math.atan2(c.b.y - c.a.y, c.b.x - c.a.x);
       if (w.cityByCell.has(grid.cellAt(x, y))) continue; // on a city tile its own streets carry the traffic
-      const rw = W[c.cls] ?? W[0];
+      const rw = RW[c.cls] ?? RW[0];
       const k = 1 / v.s;
       // a vehicle a bit narrower than half the road, its length from its kind
       const L = Math.min(c.len * clamp(v.Rpx / 40, 0.7, 2.2), rw * 3.2 * (c.len / 9)) * k;
@@ -710,66 +769,250 @@ export function install(app) {
       ctx.restore();
     }
   }
+  // Trains: a steam locomotive and its tender pulling a consist, drawn top-down in code. Passenger trains carry a
+  // baggage car and coaches in one livery; freight trains run blocks of boxcars, reefers, tank cars, hoppers (coal,
+  // grain, potash, sulphur), log and container flats, with a caboose at the end. Steam puffs from the stack.
+  // Lengths in "units" (1 unit = k world km; a car is ~3 units wide). Sized against the road traffic, which scales the
+  // same way with zoom: the locomotive about as long as a semi-trailer truck, a boxcar about four-fifths of one.
+  const CAR_LEN = { loco: 13, tender: 7, baggage: 10, coach: 11.5, boxcar: 9.5, reefer: 9.5, tanker: 9, hopper: 8.5, logs: 10,
+    container: 11, caboose: 6.5 };
+  const LIVERY = [["#6e2320", "#c9a043"], ["#2f4f3a", "#d8c27a"], ["#1f3c5c", "#d9d2b8"], ["#4a2a1c", "#d0a55a"]];
+  const BOX = ["#7b3a26", "#8a5a2b", "#3f5f7a", "#5b2f2a", "#6a6f3a"];
+  const TANK = [["#1f1f22", "#3a3a40"], ["#c9ccd1", "#eef0f2"], ["#e6e2d6", "#fbf8ee"], ["#2c3f57", "#4b6383"]];
+  const LOAD = [["#1c1a19", "#3d3935"], ["#d9b45a", "#efd38a"], ["#d79b8a", "#efc2b4"], ["#e8d24a", "#f6e98e"]];
+  const BOXES = ["#b8322a", "#2f6fae", "#e0a030", "#3c7a4a", "#7a7f86", "#e8e2d0"];
+  function consist() {
+    const cars = [{ kind: "loco" }, { kind: "tender" }];
+    if (Math.random() < 0.3) {
+      const [body, trim] = pick(LIVERY);
+      cars[0].trim = body;
+      cars.push({ kind: "baggage", body, trim });
+      for (let n = 2 + ((Math.random() * 4) | 0); n > 0; n--) cars.push({ kind: "coach", body, trim });
+      return { cars, speed: 3 };
+    }
+    cars[0].trim = pick(LIVERY)[0];
+    // freight: blocks of the same kind of car, as yards make them up
+    let n = 4 + ((Math.random() * 5) | 0);
+    while (n > 0) {
+      const kind = weighted([["boxcar", 3], ["tanker", 2], ["hopper", 3], ["logs", 1.5], ["container", 2], ["reefer", 1]]);
+      const blk = Math.min(n, 1 + ((Math.random() * 4) | 0));
+      const color = kind === "tanker" ? pick(TANK) : kind === "hopper" ? pick(LOAD) : pick(BOX);
+      for (let i = 0; i < blk; i++) cars.push({ kind, color, boxes: [pick(BOXES), pick(BOXES)], seed: Math.random() });
+      n -= blk;
+    }
+    cars.push({ kind: "caboose" });
+    return { cars, speed: 2.2 };
+  }
+  function rrect(ctx, x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+  const box = (ctx, x, y, w, h, r, fill) => { ctx.fillStyle = fill; rrect(ctx, x, y, w, h, r); ctx.fill(); };
+  // One car, centred on the origin, front towards +x, in units.
+  function paintCar(ctx, c, L) {
+    const h = L / 2;
+    switch (c.kind) {
+      case "loco": {
+        box(ctx, -h, -1.5, L - 1.2, 3, 0.4, "#2b2b2e"); // frame and running boards
+        ctx.fillStyle = "#b3322a"; // pilot (cowcatcher)
+        ctx.beginPath(); ctx.moveTo(h - 1.4, -1.5); ctx.lineTo(h + 0.4, -0.35); ctx.lineTo(h + 0.4, 0.35); ctx.lineTo(h - 1.4, 1.5); ctx.fill();
+        box(ctx, -h + 2.5, -1.1, L - 3.9, 2.2, 1, "#1b1b1e"); // boiler
+        box(ctx, h - 2.6, -1.1, 1.2, 2.2, 0.5, "#38393e"); // smokebox
+        ctx.fillStyle = "rgba(255,255,255,.22)"; ctx.fillRect(-h + 2.7, -0.75, L - 4.5, 0.35); // shine along the boiler
+        ctx.fillStyle = "#b8913a"; for (const bx of [-h + 4.6, -h + 6.6, -0.4, 2.2]) ctx.fillRect(bx, -1.1, 0.22, 2.2); // brass bands
+        ctx.fillStyle = "#c9a043"; ctx.beginPath(); ctx.arc(0.6, 0, 0.6, 0, TAU); ctx.fill(); // steam dome
+        ctx.fillStyle = "#f0d78a"; ctx.beginPath(); ctx.arc(0.45, -0.18, 0.2, 0, TAU); ctx.fill();
+        ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(-1.2, 0, 0.45, 0, TAU); ctx.fill(); // sand dome
+        ctx.fillStyle = "#0b0b0c"; ctx.beginPath(); ctx.arc(h - 2.1, 0, 0.7, 0, TAU); ctx.fill(); // stack
+        ctx.fillStyle = "#555"; ctx.beginPath(); ctx.arc(h - 2.1, 0, 0.7, 0, TAU); ctx.arc(h - 2.1, 0, 0.42, 0, TAU, true); ctx.fill();
+        ctx.fillStyle = "rgba(255,236,160,.35)"; ctx.beginPath(); ctx.arc(h - 1.2, 0, 0.75, 0, TAU); ctx.fill(); // headlight
+        ctx.fillStyle = "#fff1b8"; ctx.beginPath(); ctx.arc(h - 1.2, 0, 0.3, 0, TAU); ctx.fill();
+        box(ctx, -h - 0.1, -1.6, 2.8, 3.2, 0.45, c.trim || "#6e2320"); // cab roof
+        ctx.fillStyle = "rgba(255,255,255,.18)"; ctx.fillRect(-h + 0.2, -1.35, 2.2, 0.35);
+        return;
+      }
+      case "tender":
+        box(ctx, -h, -1.45, L, 2.9, 0.5, "#1d1d20");
+        box(ctx, -h + 1.5, -1.05, L - 2, 2.1, 0.7, "#2c2826"); // coal
+        ctx.fillStyle = "#4f4842";
+        for (let i = 0; i < 6; i++) ctx.fillRect(-h + 1.8 + i * 0.55, (i % 3 - 1) * 0.55 - 0.1, 0.25, 0.22);
+        ctx.fillStyle = "#3a3b40"; ctx.beginPath(); ctx.arc(-h + 0.8, 0, 0.45, 0, TAU); ctx.fill(); // water hatch
+        return;
+      case "baggage":
+      case "coach": {
+        box(ctx, -h, -1.45, L, 2.9, 0.6, c.body); // car side in the livery, seen past the roof
+        ctx.fillStyle = c.trim; ctx.fillRect(-h + 0.4, -1.45, L - 0.8, 0.18); ctx.fillRect(-h + 0.4, 1.27, L - 0.8, 0.18);
+        box(ctx, -h + 0.3, -0.95, L - 0.6, 1.9, 0.5, "#55575c"); // roof
+        if (c.kind === "coach") {
+          box(ctx, -h + 0.9, -0.42, L - 1.8, 0.84, 0.3, "#6d7076"); // clerestory
+          ctx.fillStyle = "#f2dc92"; for (let x = -h + 1.3; x < h - 1.3; x += 0.9) ctx.fillRect(x, -0.32, 0.45, 0.16); // lit vents
+        } else {
+          ctx.fillStyle = "rgba(255,255,255,.14)"; ctx.fillRect(-h + 0.5, -0.9, L - 1, 0.35);
+        }
+        ctx.fillStyle = "#222"; ctx.fillRect(-h - 0.25, -0.75, 0.3, 1.5); ctx.fillRect(h - 0.05, -0.75, 0.3, 1.5); // diaphragms
+        return;
+      }
+      case "boxcar":
+      case "reefer": {
+        const body = c.kind === "reefer" ? "#e9e2cf" : c.color;
+        box(ctx, -h, -1.45, L, 2.9, 0.3, body);
+        ctx.fillStyle = "rgba(0,0,0,.22)"; for (let x = -h + 0.8; x < h - 0.3; x += 0.85) ctx.fillRect(x, -1.45, 0.14, 2.9); // roof ribs
+        ctx.fillStyle = c.kind === "reefer" ? "#c7472f" : "rgba(255,255,255,.15)"; ctx.fillRect(-h, -1.45, L, 0.4);
+        ctx.fillStyle = "#b9a37e"; ctx.fillRect(-h + 0.2, -0.15, L - 0.4, 0.3); // walkway
+        return;
+      }
+      case "tanker": {
+        box(ctx, -h, -0.9, L, 1.8, 0.2, "#26262a"); // underframe at the ends
+        box(ctx, -h + 0.3, -1.35, L - 0.6, 2.7, 1.3, c.color[0]);
+        ctx.fillStyle = c.color[1]; rrect(ctx, -h + 0.9, -0.95, L - 1.8, 0.5, 0.25); ctx.fill(); // shine on the barrel
+        ctx.fillStyle = "rgba(0,0,0,.25)"; ctx.fillRect(-h + 1.6, -1.35, 0.18, 2.7); ctx.fillRect(h - 1.8, -1.35, 0.18, 2.7);
+        ctx.fillStyle = "#555a60"; ctx.beginPath(); ctx.arc(0, 0, 0.6, 0, TAU); ctx.fill(); // dome
+        ctx.fillStyle = "#8a9098"; ctx.beginPath(); ctx.arc(-0.12, -0.12, 0.25, 0, TAU); ctx.fill();
+        return;
+      }
+      case "hopper": {
+        box(ctx, -h, -1.45, L, 2.9, 0.3, "#5d6066");
+        const bay = (L - 1) / 3;
+        for (let i = 0; i < 3; i++) {
+          const x = -h + 0.5 + i * bay;
+          box(ctx, x + 0.1, -1.1, bay - 0.2, 2.2, 0.5, c.color[0]); // load
+          ctx.fillStyle = c.color[1]; ctx.beginPath(); ctx.ellipse(x + bay / 2 - 0.15, -0.15, bay * 0.28, 0.55, 0, 0, TAU); ctx.fill();
+        }
+        return;
+      }
+      case "logs": {
+        box(ctx, -h, -1.3, L, 2.6, 0.2, "#4a3626"); // deck
+        ctx.fillStyle = "#2a2a2a"; for (const x of [-h + 0.3, 0, h - 0.6]) { ctx.fillRect(x, -1.5, 0.3, 0.3); ctx.fillRect(x, 1.2, 0.3, 0.3); } // stakes
+        for (let i = 0; i < 4; i++) {
+          const y = -1.05 + i * 0.7, x0 = -h + 0.4 + (((c.seed * 7 + i) % 1) * 0.5);
+          box(ctx, x0, y, L - 1.2, 0.62, 0.3, i % 2 ? "#8a6440" : "#9c7448");
+          ctx.fillStyle = "#d7b98a"; ctx.beginPath(); ctx.arc(x0 + L - 1.2, y + 0.31, 0.28, 0, TAU); ctx.fill(); // cut ends
+        }
+        return;
+      }
+      case "container": {
+        box(ctx, -h, -1.2, L, 2.4, 0.2, "#3a3a3e");
+        const cw = (L - 0.8) / 2;
+        for (let i = 0; i < 2; i++) {
+          if (i === 1 && c.seed < 0.2) continue; // now and then a half-empty flat
+          const x = -h + 0.3 + i * (cw + 0.2);
+          box(ctx, x, -1.4, cw, 2.8, 0.15, c.boxes[i]);
+          ctx.fillStyle = "rgba(0,0,0,.2)"; for (let r = x + 0.5; r < x + cw - 0.2; r += 0.5) ctx.fillRect(r, -1.4, 0.1, 2.8);
+          ctx.fillStyle = "rgba(255,255,255,.2)"; ctx.fillRect(x, -1.4, cw, 0.35);
+        }
+        return;
+      }
+      case "caboose":
+        box(ctx, -h, -1.45, L, 2.9, 0.4, "#b8322a");
+        box(ctx, -h + 0.3, -1.15, L - 0.6, 2.3, 0.35, "#8e231d"); // roof
+        box(ctx, -0.9, -1.0, 1.8, 2.0, 0.25, "#c94a3a"); // cupola
+        ctx.fillStyle = "#f4e3a2"; ctx.fillRect(-0.7, -1.05, 0.5, 0.2); ctx.fillRect(0.2, -1.05, 0.5, 0.2);
+        ctx.fillStyle = "#ffd36a"; ctx.beginPath(); ctx.arc(-h + 0.2, 0, 0.3, 0, TAU); ctx.fill(); // marker lamp
+        return;
+    }
+  }
+  const trainLen = (tr) => tr.cars.reduce((a, c) => a + CAR_LEN[c.kind] + 0.5, 0);
+  const trainPos = (tr) => (tr.line ? lineRail.pos(tr) : posOn(tr));
+  function runTrain(tr, dist, maxCls, min) {
+    if (tr.line) lineRail.advance(tr, dist, maxCls);
+    else advance(tr, railAdj, railOffset, dist, maxCls);
+    const [x, y] = trainPos(tr);
+    const last = tr.trail[tr.trail.length - 1];
+    const step = Math.hypot(last[0] - x, last[1] - y);
+    if (step > min) { tr.trail.push([x, y]); tr.trailLen += step; }
+  }
   function drawTrains(ctx, v, dt) {
-    if (v.Rpx < 14 || !railAdj) { trains = []; return; }
+    const rnet = railGraph();
+    if (v.Rpx < 14 || (!railAdj && !rnet)) { trains = []; steam = []; return; }
     const maxCls = v.Rpx >= 18 ? 1 : 0;
-    const pad = 3 * R;
-    trains = trains.filter((c) => c.cls <= maxCls && inView(v, grid.cx(c.b), grid.cy(c.b), pad));
+    const pad = 4 * R;
+    const k = (clamp(v.Rpx / 40, 0.7, 2.2) * 1.5) / v.s; // world km per unit: the vehicles' zoom scale (drawTraffic)
+    const t = performance.now() / 1000;
+    trains = trains.filter((c) => c.cls <= maxCls && (c.line ? inView(v, c.b.x, c.b.y, pad) : inView(v, grid.cx(c.b), grid.cy(c.b), pad)));
     const want = clamp(Math.round(((v.x1 - v.x0) * (v.y1 - v.y0)) / (R * R * 60)), 1, 4);
     if (trains.length < want && Math.random() < 0.2) {
-      const tr = spawnOn(railAdj, railOffset, v, maxCls, "rail");
+      const tr = rnet ? lineRail.spawn(rnet, v, maxCls) : spawnOn(railAdj, railOffset, v, maxCls, "rail");
       if (tr) {
-        tr.speed = 8 * (0.8 + Math.random() * 0.4);
-        tr.cars = 4 + ((Math.random() * 5) | 0);
-        tr.freight = Math.random() < 0.7;
-        const [x0, y0] = posOn(tr);
+        const { cars, speed } = consist();
+        tr.cars = cars;
+        tr.speed = speed * (0.85 + Math.random() * 0.3); // km per second of animation; cars on the highway run ~4.5
+        const [x0, y0] = trainPos(tr);
         tr.trail = [[x0, y0]]; // head positions, oldest first; cars are placed by distance back along it
         tr.trailLen = 0;
+        tr.puff = 0;
+        // run it in out of sight first, so the whole train shows at once rather than growing out of the head
+        const need = trainLen(tr) * k * 1.05, stepD = 0.5 * k;
+        for (let d = 0; d < need; d += stepD) runTrain(tr, stepD, maxCls, 0.4 * k);
         trains.push(tr);
       }
     }
-    const k = clamp(v.Rpx / 30, 0.7, 1.8) / v.s;
-    const gap = 6.4 * k;
     for (const tr of trains) {
-      advance(tr, railAdj, railOffset, tr.speed * dt, maxCls);
-      const [x, y, headAng] = posOn(tr);
-      const last = tr.trail[tr.trail.length - 1];
-      const step = Math.hypot(last[0] - x, last[1] - y);
-      if (step > gap * 0.1) { tr.trail.push([x, y]); tr.trailLen += step; }
-      const keep = gap * (tr.cars + 2);
+      runTrain(tr, tr.speed * dt, maxCls, 0.4 * k);
+      const [x, y, headAng] = trainPos(tr);
+      const keep = (trainLen(tr) + 4) * k;
       while (tr.trail.length > 2 && tr.trailLen - Math.hypot(tr.trail[1][0] - tr.trail[0][0], tr.trail[1][1] - tr.trail[0][1]) > keep) {
         tr.trailLen -= Math.hypot(tr.trail[1][0] - tr.trail[0][0], tr.trail[1][1] - tr.trail[0][1]);
         tr.trail.shift();
       }
-      // walk back from the head: car n sits n·gap behind it (interpolated), facing along the track there
-      let j = tr.trail.length - 1, acc = 0;
-      for (let car = 0; car <= tr.cars; car++) {
-        const need = car * gap;
-        let px = x, py = y, ang = headAng;
-        if (car > 0) {
-          while (j > 0) {
-            const seg = Math.hypot(tr.trail[j][0] - tr.trail[j - 1][0], tr.trail[j][1] - tr.trail[j - 1][1]);
-            if (acc + seg >= need) {
-              const f = (need - acc) / Math.max(1e-6, seg);
-              px = tr.trail[j][0] + (tr.trail[j - 1][0] - tr.trail[j][0]) * f;
-              py = tr.trail[j][1] + (tr.trail[j - 1][1] - tr.trail[j][1]) * f;
-              ang = Math.atan2(tr.trail[j][1] - tr.trail[j - 1][1], tr.trail[j][0] - tr.trail[j - 1][0]);
+      // walk back from the head: each car's centre sits the lengths of the cars ahead (plus couplers) behind it
+      const placed = [];
+      let j = tr.trail.length - 1, acc = 0, off = 0;
+      for (const c of tr.cars) {
+        const L = CAR_LEN[c.kind];
+        const need = (off + L / 2) * k;
+        off += L + 0.5;
+        // the pivot points of the car (its trucks), so it lies along the track like a chord, not a tangent
+        const pts = [];
+        for (const q of [need - L * 0.35 * k, need + L * 0.35 * k]) {
+          if (q <= 0) { pts.push([x, y]); continue; }
+          let jj = j, aa = acc, hit = null;
+          while (jj > 0) {
+            const seg = Math.hypot(tr.trail[jj][0] - tr.trail[jj - 1][0], tr.trail[jj][1] - tr.trail[jj - 1][1]);
+            if (aa + seg >= q) {
+              const f = (q - aa) / Math.max(1e-6, seg);
+              hit = [tr.trail[jj][0] + (tr.trail[jj - 1][0] - tr.trail[jj][0]) * f, tr.trail[jj][1] + (tr.trail[jj - 1][1] - tr.trail[jj][1]) * f];
               break;
             }
-            acc += seg;
-            j--;
+            aa += seg; jj--;
           }
-          if (j <= 0) break; // the train has not yet run far enough to show this car
+          if (!hit) break;
+          pts.push(hit);
+          if (pts.length === 1) { j = jj; acc = aa; } // the next car's search starts from here
         }
-        ctx.save();
-        ctx.translate(px, py);
-        ctx.rotate(ang);
-        ctx.fillStyle = "rgba(0,0,0,.4)";
-        ctx.fillRect(-2.9 * k, -1.4 * k, 5.8 * k, 2.8 * k);
-        ctx.fillStyle = car === 0 ? "#c8312a" : tr.freight ? ["#6b4a33", "#2f5b8a", "#7a7f86", "#3c6b46"][car % 4] : "#d9d4c4";
-        ctx.fillRect(-2.6 * k, -1.2 * k, 5.2 * k, 2.4 * k);
+        if (pts.length < 2) break; // the rest of the train is beyond the trail
+        const [fa, fb] = pts;
+        const ang = fa[0] === fb[0] && fa[1] === fb[1] ? headAng : Math.atan2(fa[1] - fb[1], fa[0] - fb[0]);
+        placed.push([c, L, (fa[0] + fb[0]) / 2, (fa[1] + fb[1]) / 2, ang]);
+      }
+      // shadows first, so no car's shadow falls on the one ahead
+      ctx.fillStyle = "rgba(0,0,0,.32)";
+      for (const [, L, px, py, ang] of placed) {
+        ctx.save(); ctx.translate(px + 0.5 * k, py + 0.7 * k); ctx.rotate(ang); rrect(ctx, -L / 2 * k, -1.5 * k, L * k, 3 * k, 0.5 * k); ctx.fill(); ctx.restore();
+      }
+      for (const [c, L, px, py, ang] of placed) {
+        ctx.save(); ctx.translate(px, py); ctx.rotate(ang); ctx.scale(k, k);
+        paintCar(ctx, c, L);
         ctx.restore();
       }
+      // chuff: a puff from the stack a few times a second
+      const lo = placed[0];
+      if (lo && t >= tr.puff && steam.length < 240) {
+        const sx = lo[2] + Math.cos(lo[4]) * (lo[1] / 2 - 2.1) * k, sy = lo[3] + Math.sin(lo[4]) * (lo[1] / 2 - 2.1) * k;
+        steam.push({ x: sx, y: sy, t0: t, life: 1.8 + Math.random() * 0.8, drift: 0.6 + Math.random() * 0.8 });
+        tr.puff = t + 0.22 + Math.random() * 0.12;
+      }
+    }
+    steam = steam.filter((p) => t - p.t0 < p.life);
+    for (const p of steam) {
+      const a = (t - p.t0) / p.life;
+      const px = p.x + a * 5 * k * p.drift, py = p.y - a * 7 * k; // rise, drifting east on the westerlies
+      const r = (0.9 + a * 3.4) * k;
+      ctx.fillStyle = `rgba(238,238,240,${0.6 * (1 - a) * Math.min(1, a * 8)})`;
+      ctx.beginPath(); ctx.arc(px, py, r, 0, TAU); ctx.fill();
+      ctx.fillStyle = `rgba(255,255,255,${0.35 * (1 - a) * Math.min(1, a * 8)})`;
+      ctx.beginPath(); ctx.arc(px - r * 0.3, py - r * 0.3, r * 0.5, 0, TAU); ctx.fill();
     }
   }
 

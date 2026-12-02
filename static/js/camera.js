@@ -17,7 +17,7 @@ export class Camera {
     this.w = 1;
     this.h = 1;
     this.minScale = 0.05;
-    this.maxScale = 28; // a hex ~700 px across: close enough to watch a city's streets
+    this.maxScale = 1600; // ~1600 px per km: close enough to see each building of a city on its real block (a lot ~130 px)
     this.zoomTarget = null; // {scale, sx, sy}: eased wheel/keyboard zoom around a screen anchor
     this.flight = null; // {path, x1, y1, s1, t, ms}
     this.pan = { x: 0, y: 0 }; // keyboard panning, screen px per second

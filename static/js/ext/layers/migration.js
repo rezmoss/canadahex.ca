@@ -20,7 +20,9 @@ export function prepareMigration(w, data, cities) {
   for (const r of data.routes) {
     const a = byId.get(r.from), b = byId.get(r.to);
     if (!a || !b || a.cell == null || b.cell == null) continue;
-    const x0 = grid.cx(a.cell), y0 = grid.cy(a.cell), x1 = grid.cx(b.cell), y1 = grid.cy(b.cell);
+    // from each city's real downtown point (the map draws the real geography; the hex centre if a point is missing)
+    const at = (c) => (Number.isFinite(c.x) ? [c.x, c.y] : [grid.cx(c.cell), grid.cy(c.cell)]);
+    const [x0, y0] = at(a), [x1, y1] = at(b);
     const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1;
     // Bend to the right of travel, so the two directions between a pair never share a curve.
     const bend = clamp(len * 0.18, grid.R * 0.6, 260);

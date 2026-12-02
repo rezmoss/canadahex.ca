@@ -1,4 +1,5 @@
-"""Build the deploy package: dist/canadahex/ is the static site, ready to serve at the root of https://canadahex.ca/,
+"""Build an upload bundle (optional: the site itself is static/, which Hugo serves and builds as is; Hugo stamps the
+cache-busting versions, see layouts/_partials/versions.html). dist/canadahex/ is the static site, ready to serve at the root of https://canadahex.ca/,
 and canadahex.zip in the project root is the same folder zipped for uploading.
 
 The source code lives in its GitHub repository (linked from the in-app help); the site itself carries no source zip.
@@ -58,7 +59,9 @@ def _stamp_versions(site: Path) -> None:
     v = {}
     for f in sorted(site.rglob("*")):
         rel = f.relative_to(site).as_posix()
-        if f.is_file() and rel.split("/")[0] in ("js", "css", "data") and f.suffix in (".js", ".css", ".json"):
+        if rel.startswith(("data/rt/", "data/geo/", "data/land/")):
+            continue  # map tiles: road_tiles.json / geo_tiles.json / land_tiles.json carry their hashes (thousands of files would bloat window.__v)
+        if f.is_file() and rel.split("/")[0] in ("js", "css", "data", "img") and f.suffix in (".js", ".css", ".json", ".webp", ".png", ".svg"):
             v[rel] = hashlib.sha256(f.read_bytes()).hexdigest()[:10]
     imports = {f"./{p}": f"./{p}?v={h}" for p, h in v.items() if p.endswith(".js")}
     idx = site / "index.html"
@@ -77,12 +80,12 @@ def _stamp_versions(site: Path) -> None:
 def cmd_package() -> None:
     missing = [p for p in ("data/cities.json", "data/world.json", "index.html") if not (WEB / p).exists()]
     if missing:
-        raise SystemExit(f"web/ is incomplete ({', '.join(missing)} missing): run `uv run python -m pipeline all` first")
+        raise SystemExit(f"static/ is incomplete ({', '.join(missing)} missing): run `uv run python -m pipeline all` first")
     if SITE.exists():
         shutil.rmtree(SITE)
     SITE.mkdir(parents=True)
 
-    # 1. The site: web/ without the dev pages.
+    # 1. The site: static/ without the dev pages.
     n_site = 0
     for f in _files(WEB, ["."]):
         rel = f.relative_to(WEB)
@@ -102,18 +105,3 @@ def cmd_package() -> None:
 
     mb = lambda b: f"{b / 1e6:.1f} MB"
     print(f"{bundle.name}  ({mb(site_size)})  ← upload this: it unzips to {NAME}/ ({n_site} site files)")
-
-
-HUGO_STATIC = ROOT / "static"  # this repo is a Hugo site: Hugo serves static/ at https://canadahex.ca/
-
-
-def cmd_deploy() -> None:
-    """Package, then mirror dist/canadahex/ into static/ (files no longer built are removed). `hugo server` previews it,
-    `hugo` builds public/ for the host."""
-    cmd_package()
-    if HUGO_STATIC.exists():
-        shutil.rmtree(HUGO_STATIC)
-    shutil.copytree(SITE, HUGO_STATIC)
-    n = sum(1 for f in HUGO_STATIC.rglob("*") if f.is_file())
-    size = sum(f.stat().st_size for f in HUGO_STATIC.rglob("*") if f.is_file())
-    print(f"deployed {n} files ({size / 1e6:.1f} MB) to {HUGO_STATIC}; preview: hugo server; build: hugo")

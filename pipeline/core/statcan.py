@@ -18,7 +18,8 @@ StatCan symbols: ".." / "..." / "x" / "F" mean not available, suppressed or too 
 
 Geography codes come from the DGUID (2021 vintage):
     2021A000011124 Canada, 2021A0002pp province, 2021A0003pppp census division (CDUID),
-    2021S0503ccc CMA, 2021S0504ccc CA (with parts: S0505/S0506; skipped by `geo_code`).
+    2021S0503ccc CMA, 2021S0504ccc CA (with parts: S0505/S0506; skipped by `geo_code`), 2021S0510pppp population
+    centre (PCUID).
 """
 
 from __future__ import annotations
@@ -59,6 +60,8 @@ def geo_code(dguid: str) -> tuple[str, str] | None:
         return ("ca", dguid[9:])
     if dguid.startswith(("2021S0505", "2021S0506")):  # a CMA/CA's part in one province: code = province + CMA/CA id
         return ("part", dguid[9:])
+    if dguid.startswith("2021S0510"):  # population centre (PCUID)
+        return ("pc", dguid[9:])
     return None
 
 

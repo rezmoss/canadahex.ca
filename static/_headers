@@ -1,0 +1,17 @@
+# Cloudflare Pages response headers. The page carries the content hash of every script, stylesheet, data file and
+# image (layouts/home.html), and the map tiles carry theirs in their index files, so the page itself must never be
+# served from a stale cache: browsers always ask again and get the newest hashes, then load only what changed.
+/
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+# Every script, stylesheet, data file, map tile and image is requested with ?v=<content hash> (the page carries the
+# hashes), so a given URL never changes: browsers and Cloudflare may keep it for a year without asking again.
+/js/*
+  Cache-Control: public, max-age=31536000, immutable
+/css/*
+  Cache-Control: public, max-age=31536000, immutable
+/data/*
+  Cache-Control: public, max-age=31536000, immutable
+/img/*
+  Cache-Control: public, max-age=31536000, immutable

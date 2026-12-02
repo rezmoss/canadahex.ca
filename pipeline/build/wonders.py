@@ -7,7 +7,7 @@
   university's federal research funding), at most two per city.
 * landmark: every UNESCO World Heritage Site in Canada that a park rule does not already hold.
 
-Writes web/data/wonders.json (loaded eagerly; a few tens of kB).
+Writes static/data/wonders.json (loaded eagerly; a few tens of kB).
 """
 
 from __future__ import annotations
@@ -22,8 +22,9 @@ from ..core.store import load_interim, load_interim_payload, write_web
 from ..sources.parks_canada import norm
 from .military import Locator, _is_num, _load
 
-REQUIRES = ["_world", "parks_canada", "clss_parks", "crc_chairs", "unesco_whc", "statcan_boundaries", "cities.json"]
-PRODUCES = ["wonders.json"]
+REQUIRES = ["_world", "parks_canada", "clss_parks", "crc_chairs", "unesco_whc", "statcan_boundaries", "statcan_odef",
+            "cities.json"]
+PRODUCES = ["wonders.json", "park_shapes.json"]
 
 N_PARKS, N_UNITS, N_UNIVERSITIES, PER_METRO = 15, 5, 20, 2
 # Parks Canada places whose attendance mostly counts people passing through: canals and waterways (boaters and lock
@@ -97,8 +98,9 @@ def _rules(year: str, crc_year: int, n_landmarks: int, off_map: list[str]) -> li
                  f"reallocation (all agencies and tiers), at most {PER_METRO} per city. Chairs are allocated in "
                  "proportion to each university's research funding from the three federal granting agencies "
                  "(NSERC, CIHR, SSHRC), so the count stands in for research spending, which is not published "
-                 "per university as open data. Each university is shown on its city's hex (the city is this "
-                 "project's assignment of the main campus)."},
+                 "per university as open data. Each university stands on its main campus (Statistics Canada's Open "
+                 "Database of Educational Facilities; UBC's Vancouver campus, which ODEF lists without coordinates, "
+                 "from UBC) and is counted in its city."},
         {"id": "landmark", "kind": "landmark", "kinds": ["landmark", "natural"], "curated": True,
          "text": f"Every UNESCO World Heritage Site in Canada ({n_landmarks} shown), not ranked: listed "
                  "alphabetically and placed at UNESCO's coordinates. Sites a park rule already shows (the Canadian "
@@ -122,8 +124,13 @@ def _place(loc: Locator, lon, lat, rings=2, filed: str | None = None):
     return {"x": xs, "y": ys, "cell": cell, "county": county, "cbsa": loc.cbsa_at(x, y), "state": state}
 
 
-def _outline_cells(loc: Locator, units: list[dict]):
+REAL_SHAPES: dict = {}  # wonder id → the park's real rings (map km), filled in by _outline_cells' callers
+
+
+def _outline_cells(loc: Locator, units: list[dict], wid: str | None = None):
     shapes = [Shape([[loc.proj(lon, lat) for lon, lat in r] for r in u["rings"]]) for u in units if u.get("rings")]
+    if wid and shapes:
+        REAL_SHAPES[wid] = [r for sh in shapes for r in sh.rings]
     return (loc.covered_cells(shapes) or None) if shapes else None
 
 
@@ -178,14 +185,38 @@ def parks(loc: Locator, pc: dict, outlines: dict):
                         "rule": rule, "rank": rank,
                         "metrics": {"visits": p["visits"], "year": year, "area_km2": _area(units),
                                     "unit_type": p["unit_type"]},
-                        **pos, "cells": _outline_cells(loc, units), "curated": False})
+                        **pos, "cells": _outline_cells(loc, units, wid), "curated": False})
             if rank == n:
                 break
     return out, skipped, missing
 
 
-def universities(loc: Locator, crc: dict):
-    out, per_metro, skipped, unmapped = [], Counter(), [], []
+# Main campus by ODEF (Statistics Canada): facility names to skip when a university has several records, and the one
+# campus ODEF lists without coordinates (UBC Vancouver: its Point Grey campus, as UBC publishes it).
+CAMPUS_SKIP = ("okanagan", "trinity", "ridgetown", "affili", "admission", "northern british")
+CAMPUS_MANUAL = {"The University of British Columbia": (-123.2460, 49.2606)}
+
+
+def _norm_campus(s: str) -> str:
+    return re.sub(r"[^a-z]", "", norm(s).replace("the ", ""))
+
+
+def campus(name: str, facilities: list[dict]):
+    """(lon, lat, how) of a university's main campus: the ODEF record whose name contains the university's, with
+    coordinates, the main campus first; or the manual point; or None."""
+    if name in CAMPUS_MANUAL:
+        return (*CAMPUS_MANUAL[name], "manual")
+    key = _norm_campus(name)
+    hits = [f for f in facilities if f["lon"] is not None and key in _norm_campus(f["name"])]
+    good = [f for f in hits if not any(b in f["name"].lower() for b in CAMPUS_SKIP)] or hits
+    if not good:
+        return None
+    f = sorted(good, key=lambda f: ("main" not in f["name"].lower(), len(f["name"])))[0]
+    return f["lon"], f["lat"], "odef"
+
+
+def universities(loc: Locator, crc: dict, facilities: list[dict] | None = None):
+    out, per_metro, skipped, unmapped, no_campus = [], Counter(), [], [], []
     rank = 0
     for u in crc["institutions"]:  # most chairs first
         hit = UNIVERSITY_CITY.get(u["name"])
@@ -205,12 +236,21 @@ def universities(loc: Locator, crc: dict):
                    "cihr": u["cihr"], "sshrc": u["sshrc"], "special": u["special"], "year": crc["year"],
                    "rd_usd": None, "federal_usd": None, "enrollment": None, "enrollment_year": None,
                    "r1": None, "med_school": None}
+        # at its main campus (ODEF); the city keeps the hex, the division and the metro it is counted in
+        x, y = city["x"], city["y"]
+        where = campus(u["name"], facilities or [])
+        if where:
+            x, y = (round(v, 1) for v in loc.proj(where[0], where[1]))
+        else:
+            no_campus.append(u["name"])
         out.append({"id": "univ-" + re.sub(r"[^a-z0-9]+", "-", norm(u["name"])).strip("-")[:40], "name": u["name"],
                     "short": hit[1], "kind": "university", "rule": "research_university", "rank": rank,
-                    "metrics": metrics, "x": city["x"], "y": city["y"], "cell": cell, "county": county,
+                    "metrics": metrics, "x": x, "y": y, "cell": cell, "county": county,
                     "cbsa": cid, "state": city["states"][0], "cells": None, "curated": False})
         if rank == N_UNIVERSITIES:
             break
+    if no_campus:
+        print(f"    universities without a campus point (shown at their city): {no_campus}")
     return out, skipped, unmapped
 
 
@@ -253,7 +293,8 @@ def build() -> None:
     pc, crc, whc = pc_p["data"], crc_p["data"], whc_p["data"]
 
     w, through, missing_parks = parks(loc, pc, outlines)
-    unis, skipped, unmapped = universities(loc, crc)
+    odef = load_interim_payload("statcan_odef")["data"]["facilities"]
+    unis, skipped, unmapped = universities(loc, crc, odef)
     w += unis
     lm, held, missing_lm = landmarks(loc, whc, outlines, {x["id"] for x in w})
     w += lm
@@ -270,6 +311,24 @@ def build() -> None:
         "wonders": w,
     }
     write_web("wonders.json", doc)
+    # the parks' real outlines for the real map (simplified to 100 m; rings flat [x0, y0, dx, dy …], 10 m units)
+    from ..core.polyclip import simplify_ring
+    shapes = {}
+    for wid, rings in REAL_SHAPES.items():
+        enc_rings = []
+        for r in rings:
+            q = simplify_ring(r[:-1] if r[0] == r[-1] else r, 0.1)
+            q = [(round(x * 100), round(y * 100)) for x, y in q]
+            q = [pt for j, pt in enumerate(q) if j == 0 or pt != q[j - 1]]
+            if len(q) >= 3:
+                enc = [q[0][0], q[0][1]]
+                for j in range(1, len(q)):
+                    enc += [q[j][0] - q[j - 1][0], q[j][1] - q[j - 1][1]]
+                enc_rings.append(enc)
+        if enc_rings:
+            shapes[wid] = enc_rings
+    write_web("park_shapes.json", {"version": 1, "unit_km": 0.01, "sources": ["clss_parks"],
+                                   "rule": "CLSS park outlines simplified to 100 m.", "shapes": shapes})
     kinds = Counter(x["rule"] for x in w)
     print(f"    {len(w)} wonders: {dict(kinds)}; universities skipped by the per-city cap: {skipped}; "
           f"left out as through-traffic: {len(through)}; UNESCO sites held by a park rule: {held}"

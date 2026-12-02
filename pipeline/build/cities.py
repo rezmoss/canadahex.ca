@@ -27,6 +27,7 @@ CAPITAL = "505"  # Ottawa – Gatineau
 GROWTH_START, GROWTH_END = "2021", "2025"
 SERIES_FROM = 2016
 FOOTPRINT_MAJORITY = 4
+MOVE_MAX_KM = 40.0  # a city whose hex is taken moves to a free neighbouring hex only if its centre is this close
 PEERS = 5
 RANK_KEYS = ["population", "gdp", "gdp_per_capita", "growth"] + [y["key"] for y in YIELDS]
 SAMPLE_OFFSETS = [(0.0, 0.0)] + [
@@ -366,7 +367,11 @@ def build() -> None:
             cell = nearest_land(grid, owner, max(cell, 0), c["x"], c["y"], state)
             snapped.append(c["name"])
         if cell in taken:
-            alt = free_cell(grid, owner, taken, cell, c["x"], c["y"], state)
+            # a free neighbouring hex, at most one ring out: further than that the city is drawn tens of km from where
+            # it is (Port Hope 73 km away), so it shares the hex instead (its banner stands at its real point)
+            alt = free_cell(grid, owner, taken, cell, c["x"], c["y"], state, max_rings=1)
+            if alt is not None and math.dist(grid.center(*grid.col_row(alt)), (c["x"], c["y"])) > MOVE_MAX_KM:
+                alt = None  # the free neighbour is on the far side: its tile would stand over 40 km from the city
             if alt is None:
                 shared.append(c["name"])
             else:

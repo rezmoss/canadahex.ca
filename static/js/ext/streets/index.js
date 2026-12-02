@@ -12,6 +12,7 @@
 import { cityStreets, hasTileLandmark, tileOccluders } from "../../render/art/city.js";
 import { esc } from "../../format.js";
 import { LANG, t as tr } from "../../i18n.js";
+import { asset } from "../../assets.js";
 
 const FPS = 30;
 const MIN_RPX = 90;
@@ -144,7 +145,7 @@ export function install(app) {
   const ISO_PICS = new Map();
   function isoPic(name) {
     let im = ISO_PICS.get(name);
-    if (!im) { im = new Image(); im.decoding = "async"; im.src = new URL(`../../../img/sprites/vehicles/iso_${name}.webp`, import.meta.url).href; ISO_PICS.set(name, im); }
+    if (!im) { im = new Image(); im.decoding = "async"; im.src = asset(`img/sprites/vehicles/iso_${name}.webp`); ISO_PICS.set(name, im); }
     return im.complete && im.naturalWidth ? im : null;
   }
   function isoCar(ctx, model, x, y, ux, uy, sw) {
@@ -178,16 +179,36 @@ export function install(app) {
   const inside = (poly, x, y) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
   function hiddenAt(tw, x, y) {
     const rx = x - tw.cx, ry = y - tw.cy;
-    for (const o of tw.occ) if (o.front > ry + tw.st.sw * 0.2 && inside(o.poly, rx, ry)) return true;
+    for (const o of tw.occ) if (!o.low && o.front > ry + tw.st.sw * 0.2 && inside(o.poly, rx, ry)) return true;
     return false;
   }
   function hidden(tw, gu, gv) { const [x, y] = iso(gu * tw.st.L, gv * tw.st.L); return hiddenAt(tw, tw.cx + x, tw.cy + y); }
+  // Cut out of the drawing the outlines of the buildings standing in front of (x, y): each clip keeps what lies
+  // outside one outline, and the clips intersect, so a vehicle partly behind a tower shows only its open part.
+  function clipFront(ctx, tw, x, y, r) {
+    const rx = x - tw.cx, ry = y - tw.cy;
+    for (const o of tw.occ) {
+      if (o.front <= ry) continue;
+      const b = o.box || (o.box = o.poly.reduce((a, [px, py]) => [Math.min(a[0], px), Math.min(a[1], py), Math.max(a[2], px), Math.max(a[3], py)], [Infinity, Infinity, -Infinity, -Infinity]));
+      if (rx + r < b[0] || rx - r > b[2] || ry + r < b[1] || ry - r * 2 > b[3]) continue;
+      ctx.beginPath();
+      ctx.rect(tw.cx + b[0] - r * 4, tw.cy + b[1] - r * 4, b[2] - b[0] + r * 8, b[3] - b[1] + r * 8);
+      o.poly.forEach(([px, py], k) => (k ? ctx.lineTo(tw.cx + px, tw.cy + py) : ctx.moveTo(tw.cx + px, tw.cy + py)));
+      ctx.closePath();
+      ctx.clip("evenodd");
+    }
+  }
   function drawMover(ctx, tw, m, t) {
     const [x, y, ux, uy] = where(tw, m);
     m.x = x; m.y = y;
-    const [ai, aj] = m.a.split(",").map(Number), [bi, bj] = m.b.split(",").map(Number);
     m.hidden = hiddenAt(tw, x, y - tw.st.sw * 0.3);
     if (m.hidden && !m.always) return;
+    ctx.save();
+    clipFront(ctx, tw, x, y, tw.st.sw * 1.6);
+    drawMoverAt(ctx, tw, m, t, x, y, ux, uy);
+    ctx.restore();
+  }
+  function drawMoverAt(ctx, tw, m, t, x, y, ux, uy) {
     const sw = tw.st.sw;
     if (m.model && isoCar(ctx, m.model, x, y, ux, uy, sw)) { if (m.kind === "police" && m.lights) lights(ctx, x, y, sw, t); }
     else if (m.kind === "car" || m.kind === "getaway") vehicle(ctx, x, y, ux, uy, sw * 0.8, sw * 0.36, sw * 0.14, m.color, "rgba(210,230,245,.9)", t);
@@ -360,8 +381,10 @@ export function install(app) {
       view = { x0: cam.x - cam.w / 2 / s, x1: cam.x + cam.w / 2 / s, y0: cam.y - cam.h / 2 / s, y1: cam.y + cam.h / 2 / s };
       ctx.lineCap = "round"; ctx.lineJoin = "round";
       let scenes = 0;
+      // a city drawn as real tiles (ext/citytiles) has no hex streets to animate while the real geography is shown
+      const real = app.realGeo?.active(Rpx) && app.w.realCityIds ? app.w.realCityIds : null;
       for (const city of app.data.cities) {
-        if (city.cell == null) continue;
+        if (city.cell == null || real?.has(String(city.id))) continue;
         const cx = grid.cx(city.cell), cy = grid.cy(city.cell);
         if (cx < x0 || cx > x1 || cy < y0 || cy > y1) continue;
         const tw = townFor(city);

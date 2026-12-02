@@ -2,15 +2,14 @@
 
   fetch   [source ...]   download raw files (cached; --force to re-download)
   process [source ...]   raw → data/interim/<source>.json
-  build   [builder ...]  interim → web/data/*.json, in dependency order. Up-to-date
+  build   [builder ...]  interim → static/data/*.json, in dependency order. Up-to-date
                          builders are skipped (--force rebuilds); --deps also runs
                          the upstream builders of the named ones
-  check                  validate web/data/*.json and print a data-quality report
+  check                  validate static/data/*.json and print a data-quality report
   all                    fetch + process + build everything, then check
   list                   show sources and builders
-  serve                  serve web/ on http://127.0.0.1:8765
+  serve                  serve static/ on http://127.0.0.1:8765 (or just run `hugo serve`)
   package                build canadahex.zip: the site to upload (dist/canadahex/)
-  deploy                 package, then copy the site into static/ (the Hugo site's static folder)
 
 --offline: never touch the network. core.fetch.OFFLINE is set, so download() of a
 cached file is a no-op and of a missing one (or any url_exists()) raises OfflineError,
@@ -79,7 +78,7 @@ def cmd_process(names):
 
 
 def output_path(name: str) -> Path:
-    """Where a REQUIRES/PRODUCES name lives: "_x" and sources → data/interim, "x.json" → web/data."""
+    """Where a REQUIRES/PRODUCES name lives: "_x" and sources → data/interim, "x.json" → static/data."""
     if name.startswith("_") or not name.endswith(".json"):
         return INTERIM / f"{name}.json"
     return WEB_DATA / name
@@ -162,13 +161,13 @@ def cmd_list():
 def cmd_serve(port=8765):
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(WEB))
     with http.server.ThreadingHTTPServer(("127.0.0.1", port), handler) as srv:
-        print(f"serving web/ at http://127.0.0.1:{port}")
+        print(f"serving static/ at http://127.0.0.1:{port}")
         srv.serve_forever()
 
 
 def main(argv=None):
     p = argparse.ArgumentParser(prog="pipeline", description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    p.add_argument("command", choices=["fetch", "process", "build", "check", "all", "list", "serve", "package", "deploy"])
+    p.add_argument("command", choices=["fetch", "process", "build", "check", "all", "list", "serve", "package"])
     p.add_argument("names", nargs="*")
     p.add_argument("--force", action="store_true", help="fetch: re-download even if cached; build: rebuild even if up to date")
     p.add_argument("--deps", action="store_true", help="build: also run upstream builders of the named ones")
@@ -198,10 +197,6 @@ def main(argv=None):
         from .package import cmd_package
 
         cmd_package()
-    elif a.command == "deploy":
-        from .package import cmd_deploy
-
-        cmd_deploy()
 
 
 if __name__ == "__main__":

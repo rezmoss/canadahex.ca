@@ -1,4 +1,4 @@
-"""Hex grid invariants and the golden cases shared with web/js/hex.js."""
+"""Hex grid invariants and the golden cases shared with static/js/hex.js."""
 
 import json
 import math

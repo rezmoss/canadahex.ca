@@ -1,0 +1,12 @@
+{{- /* Cache-busting: one line "path hash" for every .js/.css/.json/.webp/.png/.svg file under static/<dir> (recursive), hash = first
+10 hex of its sha256. data/rt/, data/geo/, data/land/ and data/cs/ are skipped: road_tiles.json, geo_tiles.json, land_tiles.json and city_streets.json carry the hashes of their tiles. Used by home.html. */ -}}
+{{- $out := "" -}}
+{{- range os.ReadDir (printf "static/%s" .) -}}
+  {{- $rel := printf "%s/%s" $ .Name -}}
+  {{- if .IsDir -}}
+    {{- if not (in (slice "data/rt" "data/geo" "data/land" "data/cs") $rel) -}}{{- $out = printf "%s%s" $out (partial "versions.html" $rel) -}}{{- end -}}
+  {{- else if or (strings.HasSuffix .Name ".js") (strings.HasSuffix .Name ".css") (strings.HasSuffix .Name ".json") (strings.HasSuffix .Name ".webp") (strings.HasSuffix .Name ".png") (strings.HasSuffix .Name ".svg") -}}
+    {{- $out = printf "%s%s %s\n" $out $rel (substr (readFile (printf "static/%s" $rel) | sha256) 0 10) -}}
+  {{- end -}}
+{{- end -}}
+{{- return $out -}}

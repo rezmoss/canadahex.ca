@@ -16,7 +16,7 @@ import { prepareMigration } from "./migration.js";
 import { prepareEnergy } from "./energy.js";
 import { prepareIndigenous } from "./indigenous.js";
 import { prepareCellSet, fortKind, isAirfieldName } from "../../render/art/sites.js";
-import { metroSpill, setTileAirport } from "../../render/art/city.js";
+import { setTileAirport } from "../../render/art/city.js";
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -47,12 +47,6 @@ export function wonderMotif(x) {
   return null; // drawWonder falls back to a generic motif by kind and variant
 }
 
-// Slots inside a hex, in hex radii from the centre: the centre (only when the hex has no city and no resource), then
-// a ring, preferring the lower half (city banners stand above the city tile).
-// In a city hex the ring sits further out (0.64 R) so sites flank the city tile rather than cover it.
-const ring = (r) => [90, 30, 150, 330, 210, 270].map((deg) => [r * Math.cos((deg * Math.PI) / 180), r * Math.sin((deg * Math.PI) / 180), deg]);
-const RING = ring(0.52), CITY_RING = ring(0.64);
-
 // Zoom rules (hex radius in css px) and sizes (css px), per site kind. Exported for the gallery and the docs.
 export const SITE_RULES = {
   port: {
@@ -82,8 +76,13 @@ export function createModel(w) {
   };
   m.setData = (name, data) => {
     m.data[name] = data || null;
+    if (name === "roads" || name === "infrastructure") {
+      // roads.json (the real NRN lines, loaded after the first frame) replaces the hex-link roads of
+      // infrastructure.json as soon as both are here
+      const infra = m.data.infrastructure, roads = m.data.roads;
+      m.net = infra ? prepareNetwork(w, roads ? { ...infra, road_lines: roads.road_lines, ferry_lines: roads.ferry_lines, rail_lines: roads.rail_lines } : infra) : null;
+    }
     if (name === "infrastructure") {
-      m.net = data ? prepareNetwork(w, data) : null;
       m.ports = (data?.ports || []).filter(okCell(w)).map((p) => ({
         kind: "port", data: p, cell: p.cell, tier: portTier(p), prio: 300 + (p.rank || 999),
         minRpx: SITE_RULES.port.minRpx(p), pref: waterAngle(w, p),
@@ -159,119 +158,61 @@ function nearWater(w, cell) {
   return false;
 }
 
-const angDist = (a, b) => {
-  const d = Math.abs((((a - b) % 360) + 360) % 360);
-  return Math.min(d, 360 - d);
-};
-
-// Hexes a site should not stand on: city tiles, big metros' spill tiles, and the two hexes above a sizeable city where
-// its banner plate sits (banners are drawn over the map every frame, so a site there would be hidden).
-const BANNER_POP = 2.5e5;
-function blockedCells(w) {
-  const out = new Set(w.cityByCell.keys());
-  try { for (const c of metroSpill(w).keys()) out.add(c); } catch { /* no spill art: city tiles only */ }
-  for (const [cell, city] of w.cityByCell) {
-    if (!(city.population >= BANNER_POP)) continue;
-    for (const d of [4, 5]) {
-      const j = w.grid.neighbour(cell, d);
-      if (j >= 0) out.add(j);
-    }
-  }
-  return out;
-}
-
 /**
- * The hex to draw a site on: its own, or for a blocked hex the best free one: its own footprint nearby or one ring out,
- * and only when that ring is all taken (a dense metro on a coast) two rings out. Null-safe for sites without x/y.
+ * Where each site is drawn: at its real point (x, y), or for a site on a small island that the map draws enlarged in
+ * the water, at the same point of the drawn island (ix, iy). Sites on a city tile stand over the tile at their real
+ * point too (the city's busiest airport is built into the tile as its runway, see layers.js). Sites whose glyphs would
+ * cover each other even at the closest zoom (an armoury and a recruiting office in one building) are spread apart just
+ * enough, so every site is drawn at some zoom and none is more than a few km off.
  */
-const WATER_OK = new Set(["coast", "bridge", "dam"]);
-function chooseCell(m, it, blocked, load) {
-  const { grid } = m.w;
-  if (!blocked.has(it.cell)) return it.cell;
-  const tx = Number.isFinite(it.data.x) ? it.data.x : grid.cx(it.cell);
-  const ty = Number.isFinite(it.data.y) ? it.data.y : grid.cy(it.cell);
-  const own = new Set(Array.isArray(it.data.cells) ? it.data.cells : []);
-  const waterOk = it.kind === "port" || WATER_OK.has(it.motif); // a harbour, a bridge or a lighthouse may stand on water
-  const ring1 = new Set();
-  for (let d = 0; d < 6; d++) ring1.add(grid.neighbour(it.cell, d));
-  // a fort or park that spans several hexes may stand anywhere on its own ground nearby
-  for (const c of own) if (Math.hypot(grid.cx(c) - tx, grid.cy(c) - ty) < 2.6 * grid.R) ring1.add(c);
-  // An airport or port whose own hex is covered (a city tile, a banner) stands on its city's tile, at the edge facing
-  // its true position, rather than a hex further off.
-  // Airports keep their own hex when only a banner covers it (the glyph sits low in the hex, under the plate).
-  if (it.kind === "airport" && !m.w.cityByCell.has(it.cell)) { let spill = false; try { spill = metroSpill(m.w).has(it.cell); } catch { /* none */ } if (!spill) return it.cell; }
-  if ((it.kind === "airport" || it.kind === "port") && it.data.cbsa) {
-    for (const [c, city] of m.w.cityByCell) {
-      if (city.id === it.data.cbsa && Math.hypot(grid.cx(c) - tx, grid.cy(c) - ty) < 2.2 * grid.R) return c;
-    }
-  }
-  const pick = (cand, extra) => {
-    let best = -1, bestS = Infinity;
-    for (const c of cand) {
-      if (!(c >= 0) || c === it.cell || blocked.has(c)) continue;
-      if (m.w.water?.[c] && !waterOk) continue;
-      const sc = Math.hypot(grid.cx(c) - tx, grid.cy(c) - ty) / grid.R + extra + (load.get(c) || 0) * 0.7 - (own.has(c) ? 0.4 : 0) +
-        (m.w.resources?.byCell?.get(c)?.length ? 0.3 : 0);
-      if (sc < bestS) { bestS = sc; best = c; }
-    }
-    return best;
-  };
-  let best = pick(ring1, 0);
-  if (best < 0) {
-    const ring2 = new Set();
-    for (const c of ring1) if (c >= 0) for (let d = 0; d < 6; d++) ring2.add(grid.neighbour(c, d));
-    best = pick(ring2, 0.5);
-  }
-  return best >= 0 ? best : it.cell;
-}
-
-/** Assign each site a hex (off city tiles) and a slot in it (highest priority first). */
+const SPREAD_RPX = 40000; // the closest zoom (camera maxScale 1600 css px/km × R 25 km)
 function place(m) {
   const { grid } = m.w;
-  const R = grid.R;
   const all = [...m.wonders, ...m.installations, ...m.ports, ...m.airports].sort((a, b) => a.prio - b.prio);
-  const res = m.w.resources?.byCell;
-  const blocked = blockedCells(m.w);
-  const load = new Map(); // drawCell → sites so far
+  const claimed = new Set(); // city ids whose tile already shows an airport
   for (const it of all) {
-    it.drawCell = chooseCell(m, it, blocked, load);
-    it.nudged = it.drawCell !== it.cell;
-    load.set(it.drawCell, (load.get(it.drawCell) || 0) + 1);
-  }
-  const taken = new Map(); // drawCell → Set(slot index; -1 = centre)
-  for (const it of all) {
-    const cell = it.drawCell;
-    // sites sharing a hex are drawn smaller so each keeps its own slot
-    const n = load.get(cell);
-    const isCity = m.w.cityByCell.has(cell);
-    it.k = Math.min(isCity ? (it.kind === "airport" ? 0.95 : 0.72) : 1, n >= 3 ? 0.6 : n === 2 ? 0.74 : 1);
-    let t = taken.get(cell);
-    if (!t) taken.set(cell, (t = new Set()));
-    const centreFree = !isCity && !(res && res.get(cell)?.length) && !t.has(-1);
-    let slot = -1;
-    if (!centreFree) {
-      // lean toward the true point (for a moved site: toward the city it belongs to)
-      const pref = it.nudged ? (Math.atan2(grid.cy(it.cell) - grid.cy(cell), grid.cx(it.cell) - grid.cx(cell)) * 180) / Math.PI : it.pref ?? 90;
-      let best = -1, bestD = Infinity;
-      RING.forEach(([, , deg], k) => {
-        if (t.has(k)) return;
-        const d = angDist(deg, pref) + k * 0.01;
-        if (d < bestD) { bestD = d; best = k; }
-      });
-      slot = best >= 0 ? best : t.size % 6;
-    }
-    t.add(slot);
-    const [ox, oy] = slot < 0 ? [0, 0] : (isCity ? CITY_RING : RING)[slot];
-    it.x = grid.cx(cell) + ox * R;
-    it.y = grid.cy(cell) + oy * R;
-    it.slot = slot;
-    // An airport on a city tile is built into the tile: a runway on the side facing the real airport.
-    if (it.kind === "airport" && isCity) {
-      const city = m.w.cityByCell.get(cell);
-      const tx = Number.isFinite(it.data.x) ? it.data.x : grid.cx(it.cell), ty = Number.isFinite(it.data.y) ? it.data.y : grid.cy(it.cell);
-      const toward = Math.hypot(tx - grid.cx(cell), ty - grid.cy(cell)) > 1 ? Math.atan2(ty - grid.cy(cell), tx - grid.cx(cell)) : 0.5;
+    // The map draws the real coastline and islands now, so a site on a small island (Billy Bishop on the Toronto
+    // Islands) stands at its real point too, not on the old enlarged island in the water (ix, iy).
+    const isl = false;
+    it.drawCell = isl && it.data.icell >= 0 ? it.data.icell : it.cell;
+    it.nudged = false;
+    it.slot = -1;
+    it.x = isl ? it.data.ix : Number.isFinite(it.data.x) ? it.data.x : grid.cx(it.cell);
+    it.y = isl ? it.data.iy : Number.isFinite(it.data.y) ? it.data.y : grid.cy(it.cell);
+    it.x0 = it.x; it.y0 = it.y;
+    const city = isl ? null : m.w.cityByCell.get(it.drawCell);
+    it.k = city ? (it.kind === "airport" ? 0.95 : 0.72) : 1;
+    it.onTile = null;
+    if (it.kind === "airport" && city && !claimed.has(city.id) && !m.w.realCityIds) {
+      // the city's busiest airport (sites go in priority order) is built into the tile: a runway facing it
+      claimed.add(city.id);
+      const toward = Math.hypot(it.x - grid.cx(it.drawCell), it.y - grid.cy(it.drawCell)) > 1
+        ? Math.atan2(it.y - grid.cy(it.drawCell), it.x - grid.cx(it.drawCell)) : 0.5;
       it.onTile = city;
-      setTileAirport(city.id, { toward, tier: it.tier });
+      setTileAirport(city.id, { toward, tier: it.tier, id: it.data.id });
+    }
+  }
+  // Spread per layer (each layer declutters on its own, see visibleSites): at the closest zoom no two glyphs may
+  // overlap enough for visibleSites to drop one. Greedy in priority order; a site that collides moves to the nearest
+  // free point on rings around its real point.
+  const s = SPREAD_RPX / grid.R;
+  for (const group of [[...m.ports, ...m.airports], m.installations, m.wonders]) {
+    const kept = [];
+    for (const it of [...group].sort((a, b) => a.prio - b.prio)) {
+      const r = siteSize(it, SPREAD_RPX) / 2 / s; // km
+      const clear = (x, y) => kept.every(([kx, ky, kr]) => (kx - x) ** 2 + (ky - y) ** 2 >= ((kr + r) * 0.66) ** 2);
+      if (!clear(it.x, it.y)) {
+        let done = false;
+        for (let step = 1; step <= 80 && !done; step++) {
+          const d = step * r * 0.35, n = Math.max(8, Math.round(step * 6));
+          for (let a = 0; a < n; a++) {
+            const ang = (a / n) * Math.PI * 2 + step * 0.37;
+            const x = it.x0 + Math.cos(ang) * d, y = it.y0 + Math.sin(ang) * d;
+            if (clear(x, y)) { it.x = x; it.y = y; done = true; break; }
+          }
+        }
+      }
+      kept.push([it.x, it.y, r]);
     }
   }
 }
