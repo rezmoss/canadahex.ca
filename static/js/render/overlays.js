@@ -155,11 +155,13 @@ export function drawHighlight(ctx, cam, w, state, opts = {}) {
  * World overlays get the map transform (km), screen overlays css px (dpr applied). A throwing overlay is logged
  * once and skipped, so one broken extension cannot stop the map from drawing.
  */
-export function drawOverlays(ctx, cam, overlays, app, { dpr = 1, zMin = -Infinity, zMax = Infinity } = {}) {
+// live: true draws only the moving overlays (o.live: traffic, people, animals, wind, on their own canvas, redrawn
+// at every animation tick), false only the others, undefined all of them.
+export function drawOverlays(ctx, cam, overlays, app, { dpr = 1, zMin = -Infinity, zMax = Infinity, live } = {}) {
   const s = cam.scale;
   for (const o of overlays) {
     const z = o.z ?? 0;
-    if (z < zMin || z >= zMax || o.hidden) continue;
+    if (z < zMin || z >= zMax || o.hidden || (live !== undefined && !!o.live !== live)) continue;
     ctx.save();
     if (o.space === "screen") ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     else ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (cam.w / 2 - cam.x * s), dpr * (cam.h / 2 - cam.y * s));
@@ -169,6 +171,7 @@ export function drawOverlays(ctx, cam, overlays, app, { dpr = 1, zMin = -Infinit
       o.draw(ctx, cam, app);
       if (prof) (prof.overlay ||= {})[o.id] = ((prof.overlay || {})[o.id] || 0) + performance.now() - t0;
     } catch (err) {
+      if (globalThis.__prof) (globalThis.__prof.errors ||= {})[o.id] = String(err && err.stack || err).slice(0, 300);
       if (!o._warned) {
         o._warned = true;
         console.error(`overlay "${o.id}" failed`, err);

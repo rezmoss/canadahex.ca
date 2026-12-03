@@ -10,7 +10,7 @@
 // towns/: every population centre (towns and villages) as a dot and name, also in search; "Places" switch.
 // streets/: close-up city traffic, cranes and police scenes from census, CMHC and crime data; "Street life" switch.
 const MODULES = ["./cityView/index.js", "./advisors/index.js", "./layers/index.js", "./geo/index.js", "./citytiles/index.js", "./localroads/index.js", "./transit/index.js", "./landmarks/index.js", "./ambient/index.js",
-  "./wildlife/index.js", "./streets/index.js", "./wind/index.js", "./islands/index.js", "./shields/index.js", "./towns/index.js"];
+  "./wildlife/index.js", "./streets/index.js", "./citylife/index.js", "./wind/index.js", "./islands/index.js", "./shields/index.js", "./towns/index.js"];
 
 export async function installExtensions(app, list = MODULES) {
   const loads = list.map((spec) => import(spec).then((m) => ({ m }), (err) => ({ err })));

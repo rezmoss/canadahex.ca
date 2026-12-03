@@ -72,9 +72,34 @@ export function makeStreets(app) {
     }
   }
   const overlaps = (m, x0, y0, x1, y1) => !(m[2] < x0 || m[0] > x1 || m[3] < y0 || m[1] > y1);
+  // the index's tiles on a grid of TILE_KM squares, each under every square its box covers (a street is filed by its
+  // first point, so a tile's box can reach far past its own square): a box looks at its own squares only
+  let byCell = null;
+  function near(x0, y0, x1, y1) {
+    const T = index.tile_km || 10;
+    if (!byCell) {
+      byCell = new Map();
+      for (const [key, m] of Object.entries(index.tiles)) {
+        for (let tx = Math.floor(m[0] / T); tx <= Math.floor(m[2] / T); tx++) {
+          for (let ty = Math.floor(m[1] / T); ty <= Math.floor(m[3] / T); ty++) {
+            const k = tx * 100003 + ty;
+            let l = byCell.get(k);
+            if (!l) byCell.set(k, (l = []));
+            l.push(key);
+          }
+        }
+      }
+    }
+    const out = new Set();
+    for (let tx = Math.floor(x0 / T); tx <= Math.floor(x1 / T); tx++) {
+      for (let ty = Math.floor(y0 / T); ty <= Math.floor(y1 / T); ty++) for (const key of byCell.get(tx * 100003 + ty) || []) out.add(key);
+    }
+    return out;
+  }
   function want(vp) {
     if (!index) return;
-    for (const [key, m] of Object.entries(index.tiles)) {
+    for (const key of near(vp.x0 - 0.5, vp.y0 - 0.5, vp.x1 + 0.5, vp.y1 + 1)) {
+      const m = index.tiles[key];
       if (tiles.has(key) || !overlaps(m, vp.x0 - 0.5, vp.y0 - 0.5, vp.x1 + 0.5, vp.y1 + 1)) continue;
       tiles.set(key, { state: "loading" });
       queue.push(key);
@@ -170,5 +195,11 @@ export function makeStreets(app) {
     }
     return any ? "ready" : "none";
   }
-  return { want, draw, dist, segsIn, majorIn, state, version: () => ver, halfWidth: (s) => Math.max(STREET_KM, 2.2 / s) / 2 };
+  // a fingerprint of the street tiles loaded over a box (changes only when one of them arrives)
+  function sigIn(x0, y0, x1, y1) {
+    let n = 0;
+    for (const [key, t] of tiles) if (t.state !== "loading" && overlaps(index.tiles[key], x0, y0, x1, y1)) n++;
+    return n;
+  }
+  return { want, draw, dist, segsIn, majorIn, state, sigIn, version: () => ver, halfWidth: (s) => Math.max(STREET_KM, 2.2 / s) / 2 };
 }

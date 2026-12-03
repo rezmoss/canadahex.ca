@@ -14,7 +14,9 @@ import { LANG, t as tr } from "../../i18n.js";
 
 const TAU = Math.PI * 2;
 const SERIF = 'Georgia, "Times New Roman", serif';
-const fmt = (n) => Number(n).toLocaleString(LANG === "fr" ? "fr-CA" : "en-CA");
+// one formatter (toLocaleString makes a new one per call: slow over the ~40,000 places)
+const NF = new Intl.NumberFormat(LANG === "fr" ? "fr-CA" : "en-CA");
+const fmt = (n) => NF.format(Number(n));
 const KIND = { TOWN: 0, VILLAGE: 1, HAMLET: 2, RESERVE: 3 };
 const MIN_RPX = 8;
 // Zoom (hex radius in css px) from which a place is drawn: by population (unknown counts as a hamlet).
@@ -241,7 +243,9 @@ export function install(app) {
     visible: () => on && !!data,
     draw() {},
     hit(x, y) {
-      const [mx, my] = app.cam.toScreen(x, y);
+      // (in the places' screen positions as drawn: the canvas may be slid by a pan since)
+      const [sx, sy] = app.topShift?.() || [0, 0];
+      const [px, py] = app.cam.toScreen(x, y), mx = px - sx, my = py - sy;
       for (let k = placed.length - 1; k >= 0; k--) {
         const q = placed[k];
         if (Math.hypot(mx - q.px, my - q.py) < q.r) return q.p;

@@ -39,7 +39,7 @@ export function install(app) {
     it.requested = true;
     const c = it.city, im = new Image();
     im.decoding = "async";
-    im.onload = () => { it.picture = true; pics.set(c.id, im); if (on) setTileLandmark(c.id, im); refresh(); };
+    im.onload = () => (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(() => { it.picture = true; pics.set(c.id, im); if (on) setTileLandmark(c.id, im); refresh(); });
     im.onerror = () => app.requestDraw(); // no picture: the drawn motif stays
     im.src = asset(`img/sprites/landmarks/${c.id}.webp`);
   }

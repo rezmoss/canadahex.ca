@@ -23,7 +23,7 @@ export function install(app) {
   const tick = (now) => {
     raf = 0;
     if (!on || document.hidden || !drawn.length || reduce.matches) return;
-    if (now - lastTick > 45) { lastTick = now; app.requestDraw(); }
+    if (now - lastTick > 45) { lastTick = now; (app.requestAnim || app.requestDraw)(); }
     raf = requestAnimationFrame(tick);
   };
   const kick = () => { if (!raf) raf = requestAnimationFrame(tick); };
@@ -79,8 +79,37 @@ export function install(app) {
     ctx.fillStyle = "#b9c0c6"; ctx.beginPath(); ctx.ellipse(cx - H * 0.008, cy, H * 0.008, H * 0.012, 0, 0, TAU); ctx.fill();
   }
 
+  // The turbine as small pictures, drawn once per size (css px, rounded) and rotor step: 24 steps over the rotor's
+  // 120° (its three blades repeat), so a frame copies a picture per turbine instead of drawing ~20 shapes.
+  const STEPS = 24;
+  const sprites = new Map(); // "H|dpr|step" → canvas
+  function sprite(H, dpr, step) {
+    const key = `${H}|${dpr}|${step}`;
+    let c = sprites.get(key);
+    if (c) return c;
+    if (sprites.size > 1500) sprites.clear();
+    c = document.createElement("canvas");
+    // the turbine's box around its foot: the rotor above, the shadow to the lower right
+    const L = 0.6 * H + 2, R_ = 1.1 * H + 2, T = 1.65 * H + 2, B = 0.5 * H + 2;
+    c.width = Math.ceil((L + R_) * dpr);
+    c.height = Math.ceil((T + B) * dpr);
+    const g = c.getContext("2d");
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    turbine(g, L, T, H, (step / STEPS) * (TAU / 3), 1);
+    c.ox = L; c.oy = T; c.cw = L + R_; c.ch = T + B;
+    sprites.set(key, c);
+    return c;
+  }
+  function turbineFast(ctx, x, y, h, ang, k) {
+    const H = Math.max(4, Math.round(h)), dpr = Math.min(2, window.devicePixelRatio || 1);
+    const third = TAU / 3;
+    const step = Math.floor((((ang % third) + third) % third) / third * STEPS) % STEPS;
+    const c = sprite(H, dpr, step), f = (k * h) / H;
+    ctx.drawImage(c, x - c.ox * f, y - c.oy * f, c.cw * f, c.ch * f);
+  }
+
   app.registerOverlay({
-    id: "wind", z: 58, space: "world", snapshot: false,
+    id: "wind", z: 58, space: "world", snapshot: false, live: true,
     draw(ctx, cam) {
       drawn = [];
       if (!on) return;
@@ -96,7 +125,7 @@ export function install(app) {
           const f = data.farms[i];
           if (f.x < x0 || f.x > x1 || f.y < y0 || f.y > y1) continue;
           const h = clamp(10 + Math.sqrt(f.mw) * 0.8, 12, 24) * clamp(Rpx / 14, 0.75, 1.3);
-          turbine(ctx, f.x, f.y, h, t * 1.6 + i, k);
+          turbineFast(ctx, f.x, f.y, h, t * 1.6 + i, k);
           drawn.push({ x: f.x, y: f.y, h: h * k, farm: i });
         }
       } else {
@@ -124,7 +153,7 @@ export function install(app) {
         }
         for (const [fi, [x, y]] of fallback) if (!shown.has(fi)) drawn.push({ x, y, h: h * k, farm: fi });
         drawn.sort((p, q) => p.y - q.y); // back to front
-        for (const d of drawn) turbine(ctx, d.x, d.y, h, t * 1.6 + d.x * 7.1, k);
+        for (const d of drawn) turbineFast(ctx, d.x, d.y, h, t * 1.6 + d.x * 7.1, k);
       }
       if (drawn.length) kick();
     },
