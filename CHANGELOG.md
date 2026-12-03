@@ -10,6 +10,13 @@ Each entry says what changed for someone using the map or working on the code, i
 
 ## Unreleased
 
+### Added
+- 2026-12-02 21:00 — **Exploring now.** A live pill at the bottom of the map (top right on phones) with the number of
+  people on the site, their countries' flags, and bubbles as people arrive or move ("Brave Loon 🇩🇪 is exploring
+  Halifax"). Click a bubble or open the list to fly there. Real visitors only, from a new Cloudflare Worker
+  (`workers/presence/`); names are made up in English and French, and no IP address is stored. Hidden when the
+  service is not reachable.
+
 ### Fixed
 - 2026-12-02 20:43 — Added files the previous release imported but did not include (`ext/geo/clip.js`,
   `ext/citytiles/bridges.js`, `ext/citylife/`, the City life sprites and the grass/water city tiles). Without them the

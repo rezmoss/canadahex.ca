@@ -104,6 +104,11 @@ the data pipeline is rewritten for Canadian sources.
   shimmer where NOAA forecasts aurora, quakes of the last 30 days ripple; combines and seeders work the Prairies in
   season and hikers walk the busiest national parks in summer.
 - **Français.** A FR/EN switch in the top bar (or `?lang=fr`); see "French" below.
+- **Exploring now.** A pill at the bottom of the map shows how many people are on Canada Hex right now and the flags
+  of the countries they are visiting from; live bubbles say who just arrived and which city or province they are
+  looking at ("Brave Loon 🇩🇪 is exploring Halifax"). Click a bubble, or open the list, to fly there. These are real
+  visitors counted by a small presence service (`workers/presence/`); names are made up (an adjective and a Canadian
+  animal) and nothing else about anyone is kept or shown.
 - **Advisors and Explorer.** Docked dashboards by theme, and a table/scatter plot of any column for the provinces,
   cities or 293 census divisions, linked to the map.
 
@@ -143,6 +148,21 @@ python3 -m pipeline build --deps cities   # one builder and what it depends on
 
 Tests: `python3 -m unittest discover -s tests` (or `pytest`).
 
+### The "exploring now" presence service
+
+The live visitor count comes from a Cloudflare Worker with one Durable Object (`workers/presence/`, about 200 lines,
+state in memory only). It answers on `canadahex.ca/api/presence`; without it (for example under `hugo server`) the
+widget simply stays hidden.
+
+```bash
+cd workers/presence
+npx wrangler deploy                  # needs Durable Objects on the Cloudflare account (the free plan has them)
+npx wrangler dev                     # local; open the site with ?presence=http://localhost:8787/api/presence
+```
+
+Each open tab sends a heartbeat every 30 seconds while visible (about 120 requests an hour per visitor, so the free
+Workers plan's 100,000 requests a day cover roughly 800 visitor-hours).
+
 ## How it works
 
 The flow is **source → interim → builder → static/data**, as in usaciv. `docs/DATA_CONTRACTS.md` documents the shape of
@@ -164,6 +184,7 @@ static/       the app, served by Hugo as is (index.html, js/, css/, img/, data/)
               tools (kept off the public site)
 layouts/      the Hugo template: static/index.html with cache-busting versions stamped in
 tests/        unit tests for the pipeline
+workers/      presence/: the Cloudflare Worker behind "exploring now" (deployed separately with wrangler)
 tools/        development helpers: slice_sprites.py cuts a generated sprite sheet into WebP sprites (needs Pillow;
               the site and the pipeline do not)
 docs/         DATA_CONTRACTS.md (every data file's shape) and PLAN_V3_REAL_MAP.md (the design of the real map)
@@ -270,6 +291,9 @@ translation and reviewed; corrections go straight into `fr.json`.
   follows the published figures; the scenes themselves are illustrations, not events. City traffic follows the
   commuting mix, but where each car goes and the people in the parks are made up. Wildlife records follow where
   people look as much as where animals live. Fires, aurora and quakes are a snapshot taken when the site was built.
+- **Explorers are real, their names are not.** The count, flags and places come from people who actually have the map
+  open. The country is the one Cloudflare sees for the connection (a VPN shows the VPN's country). The IP address is
+  used only in memory to stop one address adding many explorers, and is never stored or shown.
 - **Selections are rules, not opinions.** Wonders, forts, districts and trade routes are picked by rules published in
   the data files and shown in the app.
 

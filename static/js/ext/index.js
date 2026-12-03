@@ -8,9 +8,10 @@
 // localroads/: arterials, collectors and resource roads (NRN) in 100 km tiles loaded at close zooms; "Roads" switch.
 // shields/: highway number badges along the real highway lines (roads.json); "Roads" switch.
 // towns/: every population centre (towns and villages) as a dot and name, also in search; "Places" switch.
+// explorers/: who else is on the map right now (workers/presence/), a pill and live bubbles at the bottom.
 // streets/: close-up city traffic, cranes and police scenes from census, CMHC and crime data; "Street life" switch.
 const MODULES = ["./cityView/index.js", "./advisors/index.js", "./layers/index.js", "./geo/index.js", "./citytiles/index.js", "./localroads/index.js", "./transit/index.js", "./landmarks/index.js", "./ambient/index.js",
-  "./wildlife/index.js", "./streets/index.js", "./citylife/index.js", "./wind/index.js", "./islands/index.js", "./shields/index.js", "./towns/index.js"];
+  "./wildlife/index.js", "./streets/index.js", "./citylife/index.js", "./wind/index.js", "./islands/index.js", "./shields/index.js", "./towns/index.js", "./explorers/index.js"];
 
 export async function installExtensions(app, list = MODULES) {
   const loads = list.map((spec) => import(spec).then((m) => ({ m }), (err) => ({ err })));
