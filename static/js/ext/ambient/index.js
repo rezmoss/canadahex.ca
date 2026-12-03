@@ -188,7 +188,7 @@ export function install(app) {
     raf = 0;
     if (!active()) return;
     const every = busy ? 1000 / FPS - 2 : 700; // nothing in view: just look again now and then
-    if (now - lastTick >= every) { lastTick = now; app.requestDraw(); }
+    if (now - lastTick >= every) { lastTick = now; (app.requestAnim || app.requestDraw)(); }
     raf = requestAnimationFrame(tick);
   }
   const kick = () => { if (!raf && active()) raf = requestAnimationFrame(tick); };
@@ -226,7 +226,7 @@ export function install(app) {
   }
 
   app.registerOverlay({
-    id: "ambient", z: 60, space: "world", snapshot: false,
+    id: "ambient", z: 60, space: "world", snapshot: false, live: true,
     draw(ctx, cam) {
       if (!active()) return;
       kick();
@@ -669,7 +669,60 @@ export function install(app) {
       }
     }
     roadNet = { nodes: [...nodes.values()] };
+    roadNet.grid = nodeGrid(roadNet.nodes);
     return roadNet;
+  }
+  // the nodes on a NODE_CELL km grid, so picking one in view looks at the view's cells, not every road in Canada
+  const NODE_CELL = 40;
+  function nodeGrid(list) {
+    const g = new Map();
+    for (const n of list) {
+      const k = Math.floor(n.x / NODE_CELL) * 100003 + Math.floor(n.y / NODE_CELL);
+      let l = g.get(k);
+      if (!l) g.set(k, (l = []));
+      l.push(n);
+    }
+    return g;
+  }
+  function nodesIn(net, v, keep) {
+    const out = [];
+    for (let gx = Math.floor(v.x0 / NODE_CELL); gx <= Math.floor(v.x1 / NODE_CELL); gx++) {
+      for (let gy = Math.floor(v.y0 / NODE_CELL); gy <= Math.floor(v.y1 / NODE_CELL); gy++) {
+        for (const n of net.grid.get(gx * 100003 + gy) || []) if (inView(v, n.x, n.y) && keep(n)) out.push(n);
+      }
+    }
+    return out;
+  }
+  // built in idle time once the view nears the zoom with traffic (~150 ms of work for the whole country), a slice of
+  // lines at a time so no single task holds up the page
+  let netAsked = false;
+  function roadGraphSoon() {
+    if (roadNet || netAsked) return;
+    const lines = roadLines || infra?.road_lines;
+    if (!lines) return;
+    netAsked = true;
+    const smooth = smoothRoads(lines);
+    const nodes = new Map();
+    const node = (x, y) => { const k = `${x},${y}`; let n = nodes.get(k); if (!n) nodes.set(k, (n = { x, y, nb: [] })); return n; };
+    let li = 0;
+    const later = (fn) => (typeof requestIdleCallback === "function" ? requestIdleCallback(fn, { timeout: 1000 }) : setTimeout(() => fn({ timeRemaining: () => 8 }), 50));
+    const slice = (deadline) => {
+      const t0 = performance.now();
+      while (li < smooth.length && performance.now() - t0 < Math.min(10, Math.max(4, deadline.timeRemaining()))) {
+        const [cls, , f] = smooth[li++];
+        for (let i = 0; i + 3 < f.length; i += 2) {
+          const a = node(f[i], f[i + 1]), b = node(f[i + 2], f[i + 3]);
+          if (a === b) continue;
+          a.nb.push({ to: b, cls }); b.nb.push({ to: a, cls });
+        }
+      }
+      if (li < smooth.length) return later(slice);
+      if (!roadNet) {
+        roadNet = { nodes: [...nodes.values()] };
+        roadNet.grid = nodeGrid(roadNet.nodes);
+      }
+    };
+    later(slice);
   }
   // Trains on the real track (roads.json rail_lines): the same kind of vertex graph as the roads. A train keeps to the
   // straightest way on at each junction (trains do not take sharp turns), and turns back at the end of a line.
@@ -686,11 +739,12 @@ export function install(app) {
       }
     }
     railNet = { nodes: [...nodes.values()] };
+    railNet.grid = nodeGrid(railNet.nodes);
     return railNet;
   }
   const lineRail = {
     spawn(net, v, maxCls) {
-      const vis = net.nodes.filter((n) => inView(v, n.x, n.y) && n.nb.some((e) => e.cls <= maxCls));
+      const vis = nodesIn(net, v, (n) => n.nb.some((e) => e.cls <= maxCls));
       if (!vis.length) return null;
       const a = pick(vis), e = pick(a.nb.filter((q) => q.cls <= maxCls));
       return { line: true, a, b: e.to, cls: e.cls, u: 0 };
@@ -718,15 +772,16 @@ export function install(app) {
     },
   };
   function drawTraffic(ctx, v, dt) {
-    const net = roadGraph();
-    if (v.Rpx < TRAFFIC_RPX || !net) { cars = []; return; }
+    if (v.Rpx < TRAFFIC_RPX) { cars = []; if (v.Rpx >= TRAFFIC_RPX * 0.5) roadGraphSoon(); return; }
+    if (!roadNet) { cars = []; roadGraphSoon(); return; } // the cars start once it is built, in idle time
+    const net = roadNet;
     const maxCls = v.Rpx >= MINOR_MIN_RPX ? 2 : 1; // only on roads drawn at this zoom
     cars = cars.filter((c) => c.cls <= maxCls);
     const pad = R;
     cars = cars.filter((c) => inView(v, c.b.x, c.b.y, pad) || inView(v, c.a.x, c.a.y, pad));
     const want = clamp(Math.round(((v.x1 - v.x0) * (v.y1 - v.y0)) / (R * R * 5)), 3, 22);
     if (cars.length < want && Math.random() < 0.3) {
-      const vis = net.nodes.filter((n) => inView(v, n.x, n.y) && n.nb.some((q) => q.cls <= maxCls));
+      const vis = nodesIn(net, v, (n) => n.nb.some((q) => q.cls <= maxCls));
       if (vis.length) {
         const a = pick(vis), e = pick(a.nb.filter((q) => q.cls <= maxCls));
         const [kind, , len] = weighted(VEH.map((q) => [q, q[1]]));
@@ -924,8 +979,9 @@ export function install(app) {
     if (step > min) { tr.trail.push([x, y]); tr.trailLen += step; }
   }
   function drawTrains(ctx, v, dt) {
+    if (v.Rpx < 14) { trains = []; steam = []; return; }
     const rnet = railGraph();
-    if (v.Rpx < 14 || (!railAdj && !rnet)) { trains = []; steam = []; return; }
+    if (!railAdj && !rnet) { trains = []; steam = []; return; }
     const maxCls = v.Rpx >= 18 ? 1 : 0;
     const pad = 4 * R;
     const k = (clamp(v.Rpx / 40, 0.7, 2.2) * 1.5) / v.s; // world km per unit: the vehicles' zoom scale (drawTraffic)

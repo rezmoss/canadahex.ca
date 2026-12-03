@@ -55,6 +55,83 @@ function chooseCategory(type, r, core) {
   return "house";
 }
 
+// A picture made smaller ahead of time for the size it is drawn at (device px wide, in steps of 2^(1/4)), halving
+// at most at a time for a clean result: thousands of big pictures shrunk on the fly every render were slow to paint
+// and shimmered. The picture itself when it is drawn near its own size or larger.
+const SHRUNK = new WeakMap(); // img → Map(step → canvas)
+const SHRUNK_STEPS = 4;
+function shrunk(img, wpx) {
+  const nw = img.naturalWidth || img.width;
+  if (!nw || wpx >= nw * 0.7) return img;
+  const step = Math.max(2, Math.ceil(Math.log2(wpx) * SHRUNK_STEPS));
+  let byStep = SHRUNK.get(img);
+  if (!byStep) SHRUNK.set(img, (byStep = new Map()));
+  let c = byStep.get(step);
+  if (c) return c;
+  const tw = Math.max(4, Math.ceil(2 ** (step / SHRUNK_STEPS))), th = Math.max(4, Math.round((tw * (img.naturalHeight || img.height)) / nw));
+  let src = img, sw = nw, sh = img.naturalHeight || img.height;
+  while (sw / 2 > tw) { // halve, then the last step to the size
+    const h2 = document.createElement("canvas");
+    h2.width = Math.ceil(sw / 2); h2.height = Math.ceil(sh / 2);
+    const g = h2.getContext("2d");
+    g.imageSmoothingQuality = "high";
+    g.drawImage(src, 0, 0, h2.width, h2.height);
+    src = h2; sw = h2.width; sh = h2.height;
+  }
+  c = document.createElement("canvas");
+  c.width = tw; c.height = th;
+  const g = c.getContext("2d");
+  g.imageSmoothingQuality = "high";
+  g.drawImage(src, 0, 0, tw, th);
+  byStep.set(step, c);
+  return c;
+}
+
+// The waterfront. A lot whose footprint or bank is on the water is left empty (the bank shows); a lot facing the water
+// (shore(): the water just off its front-left or front-right edge) is a house with its own dock now and then
+// (WATER_HOUSE, its dock painted at its front-left: mirrored for water at the front-right) or a riverside park, and the
+// lots a row back lean to parkland too, so a river runs through green banks like a city-builder's, not through yards.
+const WATER_HOUSE = "house16";
+const RIVER_GREEN = [["green0", 3], ["green7", 3], ["green8", 2.2], ["park0", 1.6], ["green2", 1.4]];
+const RIVER_PLAZA = [["park4", 2], ["park0", 1.5], ["green7", 2], ["green8", 1]]; // downtown: plazas and a riverwalk
+const inlandPools = new WeakMap();
+function inland(pool) { // a pool without the dock house
+  let p = inlandPools.get(pool);
+  if (!p) inlandPools.set(pool, (p = pool.filter((q) => q.n !== WATER_HOUSE)));
+  return p.length ? p : pool;
+}
+// a small grove or a willow on a bank where a lot is too near the water for a building (a half-size lot that clears
+// it), or null
+const BANK_TREES = [["green0", 3], ["green8", 1.5], ["green1", 1.2], ["green2", 1]];
+function bankTree(shore, x, y, L, r1, r2) {
+  if (r1 < 0.3 || shore(x, y, L * 0.5, true) === "wet") return null;
+  const sp = byName(pickW(BANK_TREES, r2));
+  return sp ? [x, y, sp, 0.5, null, 0] : null;
+}
+// The waterfront lots (water0-8, their water along the lot's front-left edge like WATER_HOUSE's): 0 wooden house
+// with a deck, dock and canoe, 1 brick cottage with a boat dock, 2 riverside path with benches and willows, 3
+// boathouse with kayaks and a launch ramp, 4 marina, 5 riverwalk promenade, 6 fishing pier with a gazebo, 7 riverside
+// cafe terrace, 8 natural bank with willows and birches. By what the shore is: homes with their docks where people
+// live, a riverwalk, cafe and marina downtown.
+const FRONT_HOME = [["water0", 3], ["water1", 3], [WATER_HOUSE, 2.5], ["water3", 1], ["water6", 0.8], ["water2", 1.2], ["water8", 1]];
+const FRONT_DOWNTOWN = [["water5", 3], ["water7", 2], ["water4", 1.6], ["water2", 1.2]];
+const FRONT_OTHER = [["water4", 1.5], ["water3", 1.5], ["water2", 2], ["water8", 1.5], ["water6", 1]];
+const FRONT_PARK = [["water2", 3], ["water8", 3], ["water6", 1.2]];
+// [sprite, mirrored] for a lot by the water, or null for an ordinary building
+function riverPick(side, type, r1, r2) {
+  const facing = side === "LL" || side === "LR";
+  if (facing) {
+    const list = type === "residential" || type === "suburban" ? FRONT_HOME
+      : type === "downtown" || type === "dense" ? FRONT_DOWNTOWN : FRONT_OTHER;
+    const sp = byName(pickW(list, r2)) || byName(WATER_HOUSE);
+    if (sp) return [sp, side === "LR"];
+  }
+  if (!facing && r1 > 0.55) return null; // a row back: an ordinary building about half the time
+  const list = type === "downtown" || type === "dense" ? RIVER_PLAZA : RIVER_GREEN;
+  const sp = byName(pickW(list, r2)) || byName("green0");
+  return sp ? [sp, false] : null;
+}
+
 let sprites = null; // prefix → [{img, w, h}]
 export function loadCitySprites(asset) {
   if (sprites) return Promise.resolve(sprites);
@@ -62,11 +139,16 @@ export function loadCitySprites(asset) {
     const out = {};
     const loads = Object.entries(d.sprites).map(([name, [w, h]]) => new Promise((res) => {
       const img = new Image();
-      img.onload = () => { (out[name.replace(/\d+$/, "")] ||= []).push({ img, w, h, n: name }); res(); };
+      img.onload = () => (img.decode ? img.decode().catch(() => {}) : Promise.resolve()).then(() => { (out[name.replace(/\d+$/, "")] ||= []).push({ img, w, h, n: name }); res(); });
       img.onerror = () => res();
       img.src = asset(`img/sprites/city/${name}.webp`);
     }));
-    return Promise.all(loads).then(() => (sprites = out));
+    // each pool in name order, not in the order the pictures happened to arrive: a lot picks its picture by index
+    const num = (n) => Number(n.match(/\d+$/)?.[0] ?? 0);
+    return Promise.all(loads).then(() => {
+      for (const pool of Object.values(out)) pool.sort((p, q) => num(p.n) - num(q.n));
+      return (sprites = out);
+    });
   });
 }
 export const spritesReady = () => !!sprites;
@@ -159,6 +241,9 @@ export function lotKm(s) {
   return 0;
 }
 export const spriteMode = (s) => !!sprites && lotKm(s) > 0;
+/** Is the zoom within SOON_ZOOM of the painted city? (its pictures, ~4 MB, are fetched only then) */
+const SOON_ZOOM = 3;
+export const spriteZoomSoon = (s) => lotKm(s * SOON_ZOOM) > 0;
 
 // lattice: iso coordinates (u, v) in lot widths → world km. A lot diamond is L wide, L / 2 tall.
 const pitch = 1; // lot to lot
@@ -252,15 +337,37 @@ export function drawIsoStreets(ctx, city, s, inView) {
 
 /** The building sprites on the lots in view. Returns the tiles (by identity) that had lots with no sprite category. */
 // Lots are worked out per chunk (CHUNK × CHUNK lots of one lot size) and kept: whether a lot is built-up ground, on
-// water or a real road, which tile and which building; a render only visits the chunks in view. version: changes when
-// the roads or water used by the checks change (tiles arriving), which recomputes a chunk when next drawn.
+// water or a real road, which tile and which building; a render only visits the chunks in view. A chunk is worked out
+// once, when everything it depends on has loaded (ready(x0, y0, x1, y1): the streets, roads and water over it), and is
+// then never placed again: a chunk worked out with half its data would be placed differently when the rest arrived, and
+// its buildings would swap and blink. Until it is ready it draws nothing. version: the inputs that do not load per area
+// (the highway network, the landmarks).
 const CHUNK = 16;
+// Working chunks out has a time budget per render (budgetMs, from the caller: small while the map moves, so a fast pan
+// into new ground never stalls a frame); a chunk past it draws nothing this time and onDeferred() is called (once, a
+// moment later) for another render, which goes on with the next ones.
+let budgetVp = null, budgetEnd = Infinity, deferTimer = 0, deferHook = null;
+export const setChunkDeferHook = (fn) => { deferHook = fn; };
+function overBudget() {
+  if (performance.now() <= budgetEnd) return false;
+  if (!deferTimer) deferTimer = setTimeout(() => { deferTimer = 0; deferHook?.(); }, 40);
+  return true;
+}
 const chunkCache = new Map(); // "cityKey|L|ci|cj" → {ver, lots: [[x, y, sprite, k2]]}
-const MAX_CHUNKS = 3000;
-function chunkLots(city, key, L, o, ci, cj, ver, { clear, wet, built, tileAt, landmarks, centre, dense }) {
+const MAX_CHUNKS = 8000;
+function chunkLots(city, key, L, o, ci, cj, ver, { clear, wet, built, tileAt, landmarks, centre, dense, ready, shore }) {
   const id = `${key}|${L}|${ci}|${cj}|${dense ? "d" : ""}`;
   let c = chunkCache.get(id);
   if (c && c.ver === ver) return c.lots;
+  if (overBudget()) return [];
+  if (ready) {
+    let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+    for (const [a, b] of [[ci, cj], [ci + 1, cj], [ci, cj + 1], [ci + 1, cj + 1]]) {
+      const [x, y] = isoToWorld(o, L, slot(a * CHUNK, dense), slot(b * CHUNK, dense));
+      bx0 = Math.min(bx0, x); by0 = Math.min(by0, y); bx1 = Math.max(bx1, x); by1 = Math.max(by1, y);
+    }
+    if (!ready(bx0 - 0.1, by0 - 0.1, bx1 + 0.1, by1 + 0.1)) return [];
+  }
   const lots = [];
   for (let k = ci * CHUNK; k < (ci + 1) * CHUNK; k++) {
     const u = slot(k, dense);
@@ -284,8 +391,16 @@ function chunkLots(city, key, L, o, ci, cj, ver, { clear, wet, built, tileAt, la
       const r = hash01(k * 7919 + l * 104729 + 17, 2);
       if (t.t === "suburban" && r < 0.06) continue; // an empty lot now and then
       const [type, core] = typeCore(city, t, x, y, centre);
+      const side = shore ? shore(x, y, L * 0.98 * k2) : "";
+      if (side === "wet") { // too near the water for a building: trees on the bank where a smaller lot clears it
+        const tree = bankTree(shore, x, y, L, hash01(k * 211 + l * 137 + 9, 23), hash01(k * 41 + l * 389 + 2, 24));
+        if (tree) lots.push(tree);
+        continue;
+      }
+      const rp = side ? riverPick(side, type, hash01(k * 613 + l * 409 + 7, 21), hash01(k * 89 + l * 271 + 3, 22)) : null;
+      if (rp) { lots.push([x, y, rp[0], k2, null, 0, rp[1]]); continue; }
       const cat = chooseCategory(type, hash01(k * 131 + l * 977 + 5, 4), core);
-      const pool = sprites[cat]?.length ? sprites[cat] : sprites.house;
+      const pool = sprites[cat]?.length ? inland(sprites[cat]) : sprites.house && inland(sprites.house);
       if (!pool) continue;
       lots.push([x, y, pool[Math.floor(hash01(k * 31 + l * 57, 3) * pool.length)], k2]);
     }
@@ -300,10 +415,12 @@ function chunkLots(city, key, L, o, ci, cj, ver, { clear, wet, built, tileAt, la
 // block is deep enough); a lot nearer another street than its own row, on water, on a highway or too close to a lot
 // already placed is left out. Chunks are SCHUNK lots square in world km.
 const SCHUNK = 12, FRONT_STEP = 0.6;
-function streetChunkLots(city, key, L, ci, cj, ver, { clear, wet, built, tileAt, landmarks, streets, arterials, collectors, centre, s }) {
+function streetChunkLots(city, key, L, ci, cj, ver, { clear, wet, built, tileAt, landmarks, streets, arterials, collectors, centre, s, ready, shore }) {
   const id = `${key}|${L}|s${ci}|${cj}`;
   let c = chunkCache.get(id);
   if (c && c.ver === ver) return c.lots;
+  if (overBudget()) return [];
+  if (ready && !ready(ci * L * SCHUNK - 0.1, cj * L * SCHUNK - 0.1, (ci + 1) * L * SCHUNK + 0.1, (cj + 1) * L * SCHUNK + 0.1)) return [];
   const CW = L * SCHUNK, x0 = ci * CW, y0 = cj * CW, x1 = x0 + CW, y1 = y0 + CW;
   if (streets.state(x0, y0, x1, y1) === "loading") return [];
   const hw = streets.halfWidth(s);
@@ -346,14 +463,22 @@ function streetChunkLots(city, key, L, ci, cj, ver, { clear, wet, built, tileAt,
             const k = Math.round(x / 0.02), l = Math.round(y / 0.02);
             if (tt.t === "suburban" && hash01(k * 7919 + l * 104729 + 17, 2) < 0.05) continue;
             const [type, core] = typeCore(city, tt, x, y, centre);
+            const bank = shore ? shore(x, y, L * 0.98) : "";
+            if (bank === "wet") { // the water (or its bank) here: the row ends at the river, with trees on the bank
+              const tree = near(x, y) ? null : bankTree(shore, x, y, L, hash01(k * 211 + l * 137 + 9, 23), hash01(k * 41 + l * 389 + 2, 24));
+              if (tree) lots.push(tree);
+              break;
+            }
+            const rp = bank ? riverPick(bank, type, hash01(k * 613 + l * 409 + 7, 21), hash01(k * 89 + l * 271 + 3, 22)) : null;
             const cat = chooseCategory(type, hash01(k * 131 + l * 977 + 5, 4), core);
-            const pool = sprites[cat]?.length ? sprites[cat] : sprites.house;
-            if (!pool) continue;
+            const pool = sprites[cat]?.length ? inland(sprites[cat]) : sprites.house && inland(sprites.house);
+            if (!pool && !rp) continue;
             const gk = Math.floor(x / G) * 100003 + Math.floor(y / G);
             let cell = taken.get(gk);
             if (!cell) taken.set(gk, (cell = []));
             cell.push([x, y]);
-            lots.push([x, y, pool[Math.floor(hash01(k * 31 + l * 57, 3) * pool.length)], 1]);
+            if (rp) lots.push([x, y, rp[0], 1, null, 0, rp[1]]);
+            else lots.push([x, y, pool[Math.floor(hash01(k * 31 + l * 57, 3) * pool.length)], 1]);
           }
         }
       }
@@ -364,8 +489,89 @@ function streetChunkLots(city, key, L, ci, cj, ver, { clear, wet, built, tileAt,
   return lots;
 }
 
-export function drawIsoLots(ctx, city, s, vp, { clear, wet, built, tileAt, landmarks = [], key = "", version = 0, streets = null, arterials = null, collectors = null, centre = null, dense = false }) {
+// Parkland: the land in a city's tiles that holds no buildings (a river valley, a ravine, a big park, the space behind
+// the houses far from any street) as parkland on diamond lots: groves of trees (green0 deciduous, green1 spruce,
+// green2 autumn maples) with open lawns between them, and near the homes now and then a playground (3), a soccer
+// field (4), a ball diamond (5), a picnic area (6), a lawn with a footpath (7) or a pond with a footbridge (8). Never
+// on water, a highway, a railway or a river line, nor next to a street (the buildings line the streets).
+const GREEN_ACTIVITY = [[3, 3], [4, 2], [5, 1.4], [6, 2], [7, 2.6], [8, 1.4]];
+const GREEN_GROVE = [[0, 5.5], [1, 2.5], [2, 2]];
+// a riverside park: the footpath lawn (people stroll there), willows with a pond, groves
+const RIVER_BANK = [["green7", 3], ["green8", 2.5], ["green0", 3], ["green2", 1.2], ["green1", 0.8]];
+const pickW = (pairs, r) => { let t = 0; for (const [, w] of pairs) t += w; let x = r * t; for (const [v, w] of pairs) if ((x -= w) <= 0) return v; return pairs[0][0]; };
+// bankOnly: only the riverside parks (a city without its real streets drawn: its other open land stays as it is)
+function greenChunkLots(city, key, L, ci, cj, ver, { clear, wet, built, tileAt, streets, s, ready, shore, bankOnly = false }) {
+  const id = `${key}|${L}|g${bankOnly ? "b" : ""}${ci}|${cj}`;
+  let c = chunkCache.get(id);
+  if (c && c.ver === ver) return c.lots;
+  if (overBudget()) return [];
+  if (ready && !ready(ci * L * SCHUNK - 0.1, cj * L * SCHUNK - 0.1, (ci + 1) * L * SCHUNK + 0.1, (cj + 1) * L * SCHUNK + 0.1)) return [];
+  const pool = sprites?.green;
+  if (!pool?.length) return [];
+  const byIdx = (k) => pool.find((p) => p.n === `green${k}`) || pool[0];
+  const CW = L * SCHUNK, x0 = ci * CW, y0 = cj * CW;
+  if (streets && streets.state(x0, y0, x0 + CW, y0 + CW) === "loading") return [];
+  const hw = streets ? streets.halfWidth(s) : 0;
+  const lots = [];
+  const rows = Math.round(CW / (L / 4)), cols = Math.round(CW / L);
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < cols; i++) {
+      // the diamond lattice, each lot nudged a little so the groves do not line up in steps
+      const jx = (hash01(ci * 7 + i * 131 + j * 977, 11) - 0.5) * L * 0.35, jy = (hash01(cj * 5 + i * 57 + j * 31, 12) - 0.5) * L * 0.18;
+      const x = x0 + (i + 0.5 + (j % 2) * 0.5) * L + jx, y = y0 + (j + 0.5) * (L / 4) + jy;
+      const t = tileAt(x, y);
+      if (!t) continue;
+      const home = built(x, y);
+      if (wet && wet(x, y)) continue;
+      if (clear && !clear(x, y, 0.012)) continue;
+      const bank = shore ? shore(x, y, L) : "";
+      const k = Math.round(x / 0.01), l = Math.round(y / 0.01);
+      const r = hash01(k * 7919 + l * 104729 + 23, 2);
+      const d = streets ? streets.dist(x, y, hw + L * 1.05) : Infinity;
+      // too near the water for a park: a grove or willows on the bank (only its footprint off the water), off the street
+      if (bank === "wet") {
+        if (r < 0.3 || d < hw + L * 0.45 || shore(x, y, L * 0.7, true) === "wet") continue;
+        const sp = byName(pickW(BANK_TREES, hash01(k * 31 + l * 57, 8)));
+        if (sp) lots.push([x, y, sp, 0.7, null, 0]);
+        continue;
+      }
+      // the street and the buildings along it: a lot away from it on built land (the first row's depth on a riverbank,
+      // where the row ends at the water); off the built land the streets are not drawn and no building lines them, so a
+      // riverbank there is planted whatever streets the data has along it
+      if (!(bank && !home) && d < hw + (!home ? L * 0.45 : bank ? L * 0.85 : L * 1.0)) continue;
+      // along a river or a lake: a riverside park (willows by the water, a footpath along it, groves), mostly planted
+      if (bank) {
+        if (r < 0.22) continue; // a little open lawn between
+        // facing the water: a riverside path, a natural bank or a fishing pier, turned to the water
+        if (bank === "LL" || bank === "LR") {
+          const fp = byName(pickW(FRONT_PARK, hash01(k * 31 + l * 57, 8)));
+          if (fp) { lots.push([x, y, fp, 1, null, fp.n === "water2" ? 7 : 0, bank === "LR"]); continue; }
+        }
+        const name = pickW(RIVER_BANK, hash01(k * 31 + l * 57, 8));
+        const sp = pool.find((p) => p.n === name) || byIdx(0);
+        const idx = Number(name.slice(5)) || 0;
+        lots.push([x, y, sp, 0.9 + hash01(k * 17 + l * 3, 13) * 0.2, null, idx === 7 || idx === 8 ? idx : 0]);
+        continue;
+      }
+      if (bankOnly) continue;
+      // meadows between the groves: blobs ~4 lots across left open
+      const blob = hash01(Math.floor(x / (L * 4)) * 92821 + Math.floor(y / (L * 2)) * 68917, 9);
+      if (r < 0.28 + blob * 0.32) continue;
+      // near the homes (a built cell within two lots): sometimes a place to play or sit
+      const nearHome = home || built(x + L * 2, y) || built(x - L * 2, y) || built(x, y + L) || built(x, y - L);
+      const act = nearHome && hash01(k * 131 + l * 977 + 41, 5) < 0.2;
+      const idx = act ? pickW(GREEN_ACTIVITY, hash01(k * 31 + l * 57, 6)) : pickW(GREEN_GROVE, hash01(k * 31 + l * 57, 7));
+      lots.push([x, y, byIdx(idx), act ? 1 : 0.85 + hash01(k * 17 + l * 3, 13) * 0.3, null, act ? idx : 0]);
+    }
+  }
+  if (chunkCache.size > MAX_CHUNKS) chunkCache.delete(chunkCache.keys().next().value);
+  chunkCache.set(id, { ver, lots });
+  return lots;
+}
+
+export function drawIsoLots(ctx, city, s, vp, { clear, wet, built, tileAt, landmarks = [], key = "", version = 0, streets = null, arterials = null, collectors = null, centre = null, dense = false, realStreets = null, spots = null, drawn = null, ready = null, shore = null, budgetMs = Infinity }) {
   const L = lotKm(s);
+  if (vp !== budgetVp) { budgetVp = vp; budgetEnd = performance.now() + budgetMs; } // one budget for the render's cities
   if (!L) return;
   const o = origin(city);
   const street = !!streets;
@@ -381,7 +587,7 @@ export function drawIsoLots(ctx, city, s, vp, { clear, wet, built, tileAt, landm
   }
   const list = [];
   if (street) {
-    const CW = L * SCHUNK, opts = { clear, wet, built, tileAt, landmarks, streets, arterials, collectors, centre, s };
+    const CW = L * SCHUNK, opts = { clear, wet, built, tileAt, landmarks, streets, arterials, collectors, centre, s, ready, shore };
     const cb = cityBounds(city);
     const X0 = Math.max(vp.x0 - pad, cb[0]), X1 = Math.min(vp.x1 + pad, cb[2]), Y0 = Math.max(vp.y0 - pad, cb[1]), Y1 = Math.min(vp.y1 + below, cb[3]);
     for (let ci = Math.floor(X0 / CW); ci <= Math.floor(X1 / CW); ci++) {
@@ -397,7 +603,7 @@ export function drawIsoLots(ctx, city, s, vp, { clear, wet, built, tileAt, landm
     const lotOf = (u) => Math.floor(u / span) * per;
     const ka = Math.max(k0, lotOf(a0) - per), kb = Math.min(k1, lotOf(a1) + 2 * per);
     const la = Math.max(l0, lotOf(b0) - per), lb = Math.min(l1, lotOf(b1) + 2 * per);
-    const opts = { clear, wet, built, tileAt, landmarks, centre, dense };
+    const opts = { clear, wet, built, tileAt, landmarks, centre, dense, ready, shore };
     for (let ci = Math.floor(ka / CHUNK); ci <= Math.floor((kb - 1) / CHUNK); ci++) {
       for (let cj = Math.floor(la / CHUNK); cj <= Math.floor((lb - 1) / CHUNK); cj++) {
         for (const lot of chunkLots(city, key, L, o, ci, cj, version, opts)) {
@@ -408,10 +614,51 @@ export function drawIsoLots(ctx, city, s, vp, { clear, wet, built, tileAt, landm
       }
     }
   }
+  // parkland on the land without buildings (cities with their real streets drawn; and along the water in all). A
+  // park lot whose diamond would overlap a building lot of this render's is left out (the two passes are placed
+  // apart, by different rules).
+  const W0 = L * 0.98, cell = L;
+  const taken = new Map(); // grid cell → [[x, y, width km]]: the building lots and the pictured landmarks (their plazas)
+  const take = (x, y, w) => {
+    const k = Math.floor(x / cell) * 100003 + Math.floor(y / cell);
+    let l = taken.get(k);
+    if (!l) taken.set(k, (l = []));
+    l.push([x, y, w]);
+  };
+  for (const lot of list) take(lot[0], lot[1], W0 * lot[3]);
+  for (const m of landmarks) if (m.img) take(m.x, m.y, m.w);
+  const reach = Math.max(2, ...landmarks.map((m) => Math.ceil((m.w || 0) / cell) + 1)); // the widest picture's cells
+  const overlaps = (x, y, w) => {
+    const gx = Math.floor(x / cell), gy = Math.floor(y / cell);
+    for (let a = gx - reach; a <= gx + reach; a++) for (let b = gy - reach; b <= gy + reach; b++) {
+      for (const q of taken.get(a * 100003 + b) || []) {
+        const ws = (w + q[2]) / 2; // half the two widths: the diamonds touch at |dx| / ws + |dy| / (ws / 2) = 1
+        if (Math.abs(q[0] - x) / ws + Math.abs(q[1] - y) / (ws / 2) < 0.97) return true;
+      }
+    }
+    return false;
+  };
+  if ((realStreets || shore) && sprites?.green?.length) {
+    const CW = L * SCHUNK, opts = { clear, wet, built, tileAt, streets: realStreets || streets, s, ready, shore, bankOnly: !realStreets };
+    const cb = cityBounds(city);
+    const X0 = Math.max(vp.x0 - pad, cb[0]), X1 = Math.min(vp.x1 + pad, cb[2]), Y0 = Math.max(vp.y0 - pad, cb[1]), Y1 = Math.min(vp.y1 + below, cb[3]);
+    for (let ci = Math.floor(X0 / CW); ci <= Math.floor(X1 / CW); ci++) {
+      for (let cj = Math.floor(Y0 / CW); cj <= Math.floor(Y1 / CW); cj++) {
+        for (const lot of greenChunkLots(city, key, L, ci, cj, version, opts)) {
+          if (lot[0] < vp.x0 - pad || lot[0] > vp.x1 + pad || lot[1] < vp.y0 - pad || lot[1] > vp.y1 + below) continue;
+          if (overlaps(lot[0], lot[1], W0 * lot[3])) continue;
+          list.push(lot);
+          if (spots && lot[5]) spots.push({ x: lot[0], y: lot[1], kind: lot[5], L });
+        }
+      }
+    }
+  }
+  // the town's own parks (park lots) are places to play too
+  if (spots) for (const lot of list) if (lot[2]?.n?.startsWith("park")) spots.push({ x: lot[0], y: lot[1], kind: 7, L });
   for (const m of landmarks) list.push([m.x, m.y, null, 1, m]);
   const labels = [];
   list.sort((p, q) => p[1] - q[1]);
-  for (const [x, y, sp, k2, m] of list) {
+  for (const [x, y, sp, k2, m, , mirror] of list) {
     if (m && !m.img) { // a name only (a natural landmark: the map itself draws it)
       labels.push([x, y, m.label, true]);
       continue;
@@ -421,13 +668,22 @@ export function drawIsoLots(ctx, city, s, vp, { clear, wet, built, tileAt, landm
       // a campus sprite stands on its diamond like the lots (its bottom w / 4 below the centre); a landmark picture
       // on its base
       const top = m.lots ? y + m.w / 4 - h : y - h * 0.9;
-      ctx.drawImage(m.img, x - m.w / 2, top, m.w, h);
+      ctx.drawImage(shrunk(m.img, m.w * s * (vp.dpr || 1)), x - m.w / 2, top, m.w, h);
+      if (drawn) drawn.push([x, y, m.img, x - m.w / 2, top, m.w, h]);
       if (m.label) labels.push([x, y + m.w / 4, m.label]);
       continue;
     }
     const w = L * 0.98 * k2, h = (w * sp.h) / sp.w;
     // the lot diamond's centre sits w / 4 above the sprite's bottom edge
-    ctx.drawImage(sp.img, x - w / 2, y + w / 4 - h, w, h);
+    if (mirror) { // turned to face water at its front-right
+      ctx.save();
+      ctx.translate(x, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(shrunk(sp.img, w * s * (vp.dpr || 1)), -w / 2, y + w / 4 - h, w, h);
+      ctx.restore();
+    } else ctx.drawImage(shrunk(sp.img, w * s * (vp.dpr || 1)), x - w / 2, y + w / 4 - h, w, h);
+    // what was drawn where (ext/citylife hides what stands behind a building); [7]: drawn mirrored
+    if (drawn) drawn.push([x, y, sp.img, x - w / 2, y + w / 4 - h, w, h, !!mirror]);
   }
   // names of the campuses, under them: small serif caps on a soft light halo, like the district names
   // drawn in screen pixels (a tiny world-unit font size is rounded by the browser), at the campus's foot

@@ -70,20 +70,69 @@ export function install(app) {
 
   // arterialsIn / collectorsIn(x0, y0, x1, y1) → flat [x0, y0, x1, y1, …] segments of the loaded tiles meeting the
   // box; version() changes as tiles arrive.
+  // each tile's segments on a SEG_CELL km grid (made on first use), so a box looks only at the cells it covers
+  const SEG_CELL = 2;
+  function segGrid(t, which) {
+    const key = `g${which}`;
+    if (t[key]) return t[key];
+    const a = t[which], cells = new Map();
+    for (let i = 0; i < a.length; i += 4) {
+      const gx0 = Math.floor(Math.min(a[i], a[i + 2]) / SEG_CELL), gx1 = Math.floor(Math.max(a[i], a[i + 2]) / SEG_CELL);
+      const gy0 = Math.floor(Math.min(a[i + 1], a[i + 3]) / SEG_CELL), gy1 = Math.floor(Math.max(a[i + 1], a[i + 3]) / SEG_CELL);
+      for (let gx = gx0; gx <= gx1; gx++) for (let gy = gy0; gy <= gy1; gy++) {
+        const k = gx * 100003 + gy;
+        let l = cells.get(k);
+        if (!l) cells.set(k, (l = []));
+        l.push(i);
+      }
+    }
+    return (t[key] = { cells, stamp: new Uint32Array(a.length / 4 + 1), gen: 0 });
+  }
   const segsIn = (which, x0, y0, x1, y1) => {
     const out = [];
     for (const t of tiles.values()) {
       if (t.state !== "ready" || t.box[2] < x0 || t.box[0] > x1 || t.box[3] < y0 || t.box[1] > y1) continue;
       const a = t[which];
-      for (let i = 0; i < a.length; i += 4) {
-        if (Math.max(a[i], a[i + 2]) < x0 || Math.min(a[i], a[i + 2]) > x1 || Math.max(a[i + 1], a[i + 3]) < y0 || Math.min(a[i + 1], a[i + 3]) > y1) continue;
-        out.push(a[i], a[i + 1], a[i + 2], a[i + 3]);
+      if (!a.length) continue;
+      const near = (i) => !(Math.max(a[i], a[i + 2]) < x0 || Math.min(a[i], a[i + 2]) > x1 || Math.max(a[i + 1], a[i + 3]) < y0 || Math.min(a[i + 1], a[i + 3]) > y1);
+      if (((x1 - x0) / SEG_CELL + 1) * ((y1 - y0) / SEG_CELL + 1) > a.length / 4) { // a big box: every segment
+        for (let i = 0; i < a.length; i += 4) if (near(i)) out.push(a[i], a[i + 1], a[i + 2], a[i + 3]);
+        continue;
+      }
+      const g = segGrid(t, which);
+      const gen = ++g.gen; // a segment in several cells is given once
+      for (let gx = Math.floor(x0 / SEG_CELL); gx <= Math.floor(x1 / SEG_CELL); gx++) {
+        for (let gy = Math.floor(y0 / SEG_CELL); gy <= Math.floor(y1 / SEG_CELL); gy++) {
+          for (const i of g.cells.get(gx * 100003 + gy) || []) {
+            if (g.stamp[i / 4] === gen) continue;
+            g.stamp[i / 4] = gen;
+            if (near(i)) out.push(a[i], a[i + 1], a[i + 2], a[i + 3]);
+          }
+        }
       }
     }
     return out;
   };
   app.localRoads = {
     version: () => ver,
+    // are the regional road tiles over a box all loaded (or failed)? Missing ones are requested.
+    readyIn(x0, y0, x1, y1) {
+      if (!index) return false;
+      let ok = true;
+      for (const [key, b] of Object.entries(index.tiles)) {
+        if (b[2] < x0 || b[0] > x1 || b[3] < y0 || b[1] > y1) continue;
+        const t = tiles.get(key);
+        if (!t) { tiles.set(key, { state: "loading" }); queue.push(key); ok = false; } else if (t.state === "loading") ok = false;
+      }
+      if (!ok) pump();
+      return ok;
+    },
+    // a fingerprint of the road tiles loaded over a box (changes only when one of them arrives)
+    sigIn(x0, y0, x1, y1) {
+      let n = 0;
+      for (const t of tiles.values()) if (t.state === "ready" && !(t.box[2] < x0 || t.box[0] > x1 || t.box[3] < y0 || t.box[1] > y1)) n++;
+      return n;
+    },
     arterialsIn: (x0, y0, x1, y1) => segsIn("art", x0, y0, x1, y1),
     collectorsIn: (x0, y0, x1, y1) => segsIn("col", x0, y0, x1, y1),
   };

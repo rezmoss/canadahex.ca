@@ -14,7 +14,8 @@ const FPS = 30;
 const TAU = Math.PI * 2;
 const MIN_RPX = 6;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const fmt = (n) => Math.round(n).toLocaleString(LANG === "fr" ? "fr-CA" : "en-CA");
+const NF = new Intl.NumberFormat(LANG === "fr" ? "fr-CA" : "en-CA");
+const fmt = (n) => NF.format(Math.round(n));
 
 // How each marine motif surfaces.
 const MARINE = {
@@ -190,7 +191,7 @@ export function install(app) {
   function tick(now) {
     raf = 0;
     if (!active()) return;
-    if (now - lastTick >= (busy ? 1000 / FPS - 2 : 700)) { lastTick = now; app.requestDraw(); }
+    if (now - lastTick >= (busy ? 1000 / FPS - 2 : 700)) { lastTick = now; (app.requestAnim || app.requestDraw)(); }
     raf = requestAnimationFrame(tick);
   }
   const kick = () => { if (!raf && active()) raf = requestAnimationFrame(tick); };
@@ -205,7 +206,7 @@ export function install(app) {
   });
 
   app.registerOverlay({
-    id: "wildlife", z: 59, space: "world", snapshot: false,
+    id: "wildlife", z: 59, space: "world", snapshot: false, live: true,
     draw(ctx, cam) {
       if (!active()) return;
       kick();

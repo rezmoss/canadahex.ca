@@ -74,6 +74,7 @@ const PANEL_W = 394; // city panel width + margins (css #city-panel)
 const TOPBAR_H = 40;
 const CACHE_MARGIN = 160; // css px of map rendered beyond each edge of the viewport, so short pans are a blit
 const PAN_LEAD = 0.6; // a pan that runs off the cache re-renders it shifted this share of the margin ahead
+const MOTION_MARGIN = 420; // the same, for the quick renders made while a pan is in progress (see renderStatic)
 const DOUBLE_MS = 260;
 const SELECT_ANIM_MS = 33; // ~30 fps while a state's border highlight animates
 const isMobile = () => matchMedia("(max-width: 700px)").matches;
@@ -112,6 +113,18 @@ async function main() {
 
   const canvas = document.getElementById("map");
   const ctx = canvas.getContext("2d");
+  // Two canvases over the map: the moving overlays (o.live: traffic, people, animals, wind), redrawn alone at every
+  // animation tick, and above them the banners and the overlays from z 100 up. An animation tick then repaints
+  // only the little things that move, not the whole map, its labels and its banners.
+  const layer = () => {
+    const c = document.createElement("canvas");
+    c.className = "map-layer";
+    c.setAttribute("aria-hidden", "true");
+    return c;
+  };
+  const lifeCv = layer(), topCv = layer();
+  canvas.after(lifeCv, topCv);
+  const lctx = lifeCv.getContext("2d"), tctx = topCv.getContext("2d");
   const cam = new Camera(world.width, world.height);
   let dpr = 1;
   let hits = [];
@@ -123,7 +136,7 @@ async function main() {
   let animTimer = 0;
   let lastCamSig = "";
   let lastUrlCamSig = "";
-  const perf = { static: [], frame: [], warm: [] }; // ms per static render / frame / idle warm-up strip
+  const perf = { static: [], frame: [], warm: [], life: [] }; // ms per static render / frame / idle warm-up strip
 
   const minimap = new Minimap(document.getElementById("minimap"), w, cam, (x, y) => {
     userMoved = true;
@@ -182,17 +195,20 @@ async function main() {
 
   // lead: [-1|0|1, -1|0|1], the direction a pan ran off the cache; the new cache reaches further that way (and less
   // the other way, same size), so a steady pan re-renders less often.
-  function renderStatic(lead = null) {
+  // rdpr: the device pixels per css px to render at (1 while a pan is in progress on a retina screen, see draw())
+  function renderStatic(lead = null, rdpr = dpr) {
     const t0 = performance.now();
     const s = cam.scale;
     const v = cam.view();
-    const m = CACHE_MARGIN / s;
+    // a render in motion (rdpr below dpr) reaches further: its pixels are cheap, and a pan then runs off it less often
+    const M = rdpr < dpr ? MOTION_MARGIN : CACHE_MARGIN;
+    const m = M / s;
     const ox = lead ? lead[0] * PAN_LEAD * m : 0, oy = lead ? lead[1] * PAN_LEAD * m : 0;
     const vp = {
-      x0: v.x0 - m + ox, y0: v.y0 - m + oy, x1: v.x1 + m + ox, y1: v.y1 + m + oy, s, dpr,
-      cssW: cam.w + 2 * CACHE_MARGIN, cssH: cam.h + 2 * CACHE_MARGIN,
+      x0: v.x0 - m + ox, y0: v.y0 - m + oy, x1: v.x1 + m + ox, y1: v.y1 + m + oy, s, dpr: rdpr,
+      cssW: cam.w + 2 * M, cssH: cam.h + 2 * M,
     };
-    const W = Math.ceil(vp.cssW * dpr), H = Math.ceil(vp.cssH * dpr);
+    const W = Math.ceil(vp.cssW * rdpr), H = Math.ceil(vp.cssH * rdpr);
     if (cache.cv.width !== W || cache.cv.height !== H) {
       cache.cv.width = W;
       cache.cv.height = H;
@@ -230,13 +246,16 @@ async function main() {
     warm.sig = warmSig();
     const v = cam.view();
     const cx = (v.x0 + v.x1) / 2, cy = (v.y0 + v.y1) / 2;
-    for (const f of WARM_STEPS) {
+    // first this zoom at the resolution of the renders made while panning (retina screens: see renderStatic), so the
+    // first pan does not pay for its pictures; then one step in and out
+    const steps = dpr > 1 ? [[1, 1, MOTION_MARGIN], ...WARM_STEPS.map((f) => [f, dpr, CACHE_MARGIN])] : WARM_STEPS.map((f) => [f, dpr, CACHE_MARGIN]);
+    for (const [f, d, M] of steps) {
       const s = cam.clampScale(cam.scale * f);
-      if (Math.abs(s / cam.scale - 1) < 0.05) continue; // at a zoom limit
-      const hw = (cam.w / 2 + CACHE_MARGIN) / s, hh = (cam.h / 2 + CACHE_MARGIN) / s;
+      if (f !== 1 && Math.abs(s / cam.scale - 1) < 0.05) continue; // at a zoom limit
+      const hw = (cam.w / 2 + M) / s, hh = (cam.h / 2 + M) / s;
       const y0 = cy - hh, sh = (2 * hh) / WARM_STRIPS;
       for (let k = 0; k < WARM_STRIPS; k++) {
-        warm.jobs.push({ x0: cx - hw, x1: cx + hw, y0: y0 + k * sh, y1: y0 + (k + 1) * sh, s, dpr });
+        warm.jobs.push({ x0: cx - hw, x1: cx + hw, y0: y0 + k * sh, y1: y0 + (k + 1) * sh, s, dpr: d });
       }
     }
     if (warm.jobs.length) warm.handle = idle(runWarm);
@@ -276,9 +295,12 @@ async function main() {
     const inside = c && v.x0 >= c.x0 && v.y0 >= c.y0 && v.x1 <= c.x1 && v.y1 <= c.y1;
     // Only a layer's content changed (map tiles arriving): while the view is still covered, re-render at most every
     // LAYER_RERENDER_MS (and not while the camera moves), so a burst of tiles costs one render, not one each.
+    // A pan in progress (a drag, a fling, a flight): see below.
+    const inMotion = moving || gestureZoom || !!(drag && drag.moved > 4);
+    lastInMotion = inMotion;
     if (!sameKey && inside && cache.base === baseKey()) {
       const wait = LAYER_RERENDER_MS - (performance.now() - cache.t);
-      if (moving || gestureZoom || wait > 0) {
+      if (inMotion || wait > 0) {
         sameKey = true;
         clearTimeout(cache.later);
         cache.later = setTimeout(requestDraw, Math.max(16, wait));
@@ -293,11 +315,14 @@ async function main() {
     // the backdrop and render sharp once it ends, instead of a full render for every step.
     const zooming = gestureZoom || performance.now() < zoomUntil;
     const hold = zooming && c && sameKey && ratio < 3 && ratio > 1 / 3;
-    if (!hold && (!covers || (!settling && Math.abs(ratio - 1) > 1e-3) || ratio > 2)) {
+    // A pan in progress (a drag, a fling, a flight) renders at one device pixel per css px: a quarter of the pixels to
+    // paint on a retina screen, so running off the cache costs a short pause, not a long one. Sharp again once still.
+    const blurred = c && c.dpr !== dpr;
+    if (!hold && (!covers || (!settling && Math.abs(ratio - 1) > 1e-3) || ratio > 2 || (blurred && !inMotion))) {
       // A pure pan (same layer, same zoom) that ran off an edge: lead the new cache in that direction.
       const pan = sameKey && cam.scale === c.s && !gestureZoom
         ? [v.x0 < c.x0 ? -1 : v.x1 > c.x1 ? 1 : 0, v.y0 < c.y0 ? -1 : v.y1 > c.y1 ? 1 : 0] : null;
-      renderStatic(pan);
+      renderStatic(covers ? null : pan, inMotion && covers === false && sameKey ? Math.min(dpr, 1) : dpr);
       if (!settling) { scheduleWarm(); scheduleBackdrop(); }
     }
 
@@ -324,16 +349,79 @@ async function main() {
     if (state.realGeo && (state.selectedState != null || state.highlight?.states?.size)) app.realGeo.needProvinces?.();
     drawOverlay(ctx, cam, w, state);
     if (state.highlight) drawHighlight(ctx, cam, w, state, { resourceHits: cache.hits.resources, items: resources?.items, cityById });
-    if (overlays.length) drawOverlays(ctx, cam, overlays, app, { dpr, zMax: 100 });
+    if (overlays.length) drawOverlays(ctx, cam, overlays, app, { dpr, zMax: 100, live: false });
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    // Plates of cities beside an open dock stay clear of it (desktop docks only; phones use a bottom sheet).
-    const d = isMobile() ? null : dockState();
-    state.bannerBounds = d && d.open ? { x0: d.l, x1: cam.w - d.r } : null;
-    hits = drawBanners(ctx, cam, w, state, nation.yields, nation);
-    if (overlays.length) drawOverlays(ctx, cam, overlays, app, { dpr, zMin: 100 });
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // While the map pans (same zoom, nothing else changed), the canvases over it are slid with the map (a CSS
+    // transform: no drawing) and drawn again only every LIFE_MS / TOP_MS, and once more when the pan ends. A
+    // frame for anything else (a zoom, a hover, a selection, a toggle) draws them at once.
+    const now = performance.now();
+    if (!slide(lifeAnchor, lifeCv, now, LIFE_MS)) drawLife();
+    if (slide(topAnchor, topCv, now, TOP_MS)) {
+      hits = topHits.map((h) => ({ ...h, x: h.x + topAnchor.ox, y: h.y + topAnchor.oy }));
+    } else {
+      tctx.setTransform(1, 0, 0, 1, 0, 0);
+      tctx.clearRect(0, 0, topCv.width, topCv.height);
+      tctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // Plates of cities beside an open dock stay clear of it (desktop docks only; phones use a bottom sheet).
+      const d = isMobile() ? null : dockState();
+      state.bannerBounds = d && d.open ? { x0: d.l, x1: cam.w - d.r } : null;
+      hits = topHits = drawBanners(tctx, cam, w, state, nation.yields, nation);
+      if (overlays.length) drawOverlays(tctx, cam, overlays, app, { dpr, zMin: 100, live: false });
+      tctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      anchor(topAnchor, topCv, now);
+    }
     minimap.draw();
     record(perf.frame, performance.now() - t0);
+  }
+  // The camera a canvas over the map was drawn for ({x, y, s, w, h, t}); slide() moves it with a pure pan of the
+  // camera since then (true), or says it must be drawn (false; a later frame is asked for when the slide is held).
+  const LIFE_MS = 1000 / 30 - 4, TOP_MS = 120, SLIDE_MAX_PX = 500;
+  const lifeAnchor = {}, topAnchor = {};
+  let topHits = [];
+  function anchor(a, cv, now) {
+    Object.assign(a, { x: cam.x, y: cam.y, s: cam.scale, w: cam.w, h: cam.h, dpr, t: now, ox: 0, oy: 0 });
+    if (cv.style.transform) cv.style.transform = "";
+  }
+  function slide(a, cv, now, every) {
+    if (a.s !== cam.scale || a.w !== cam.w || a.h !== cam.h || a.dpr !== dpr) return false;
+    if (a.x === cam.x && a.y === cam.y) return false; // not a pan: something else asked for this frame
+    const ox = (a.x - cam.x) * cam.scale, oy = (a.y - cam.y) * cam.scale;
+    if (now - a.t >= every || Math.abs(ox) > SLIDE_MAX_PX || Math.abs(oy) > SLIDE_MAX_PX) return false;
+    a.ox = ox; a.oy = oy;
+    cv.style.transform = `translate(${ox}px,${oy}px)`;
+    clearTimeout(a.later);
+    a.later = setTimeout(requestDraw, every - (now - a.t) + 8); // drawn again where the pan stops
+    return true;
+  }
+  // the moving overlays alone, on their canvas (every frame, and at each animation tick between frames)
+  let lifeAt = 0;
+  let lastInMotion = false; // the frame being drawn is part of a pan, fling, flight or pinch
+  function drawLife() {
+    lifeAt = performance.now();
+    lctx.setTransform(1, 0, 0, 1, 0, 0);
+    lctx.clearRect(0, 0, lifeCv.width, lifeCv.height);
+    if (overlays.length) drawOverlays(lctx, cam, overlays, app, { dpr, live: true });
+    anchor(lifeAnchor, lifeCv, lifeAt);
+    record(perf.life, performance.now() - lifeAt);
+  }
+  // An animation tick (app.requestAnim): the moving overlays only, at most LIFE_FPS times a second whatever the
+  // number of animations asking, and not at all when a full frame is coming anyway.
+  const LIFE_FPS = 30;
+  let lifeQueued = false;
+  function requestAnim() {
+    if (lifeQueued || queued) return;
+    lifeQueued = true;
+    requestAnimationFrame(lifeFrame);
+  }
+  function lifeFrame(now) {
+    lifeQueued = false;
+    if (queued) return;
+    if (now - lifeAt < 1000 / LIFE_FPS - 4) {
+      lifeQueued = true;
+      requestAnimationFrame(lifeFrame);
+      return;
+    }
+    drawLife();
   }
 
   function frame(now) {
@@ -435,8 +523,10 @@ async function main() {
   function resize() {
     dpr = window.devicePixelRatio || 1;
     const cw = Math.max(1, innerWidth), ch = Math.max(1, innerHeight);
-    canvas.width = Math.round(cw * dpr);
-    canvas.height = Math.round(ch * dpr);
+    for (const c of [canvas, lifeCv, topCv]) {
+      c.width = Math.round(cw * dpr);
+      c.height = Math.round(ch * dpr);
+    }
     cam.resize(cw, ch);
     // Keep refitting until the user has moved the map (the first layout may be tiny or hidden).
     if (!userMoved || !(cam.scale > 0)) home();
@@ -1119,6 +1209,7 @@ async function main() {
     if (pointers.size > 0) return;
     canvas.classList.remove("dragging");
     const wasTap = drag && drag.moved <= 4;
+    if (!wasTap) requestDraw(); // the sharp render once the drag ends
     drag = null;
     if (!wasTap) return;
     const mx = e.clientX, my = e.clientY;
@@ -1304,12 +1395,20 @@ async function main() {
     loadData,
     loadCounties: () => loadData("counties"),
     w, cam, state, cityById, lensById,
-    // drawing
+    // drawing: requestDraw() a whole frame; requestAnim() an animation tick (only the overlays with live: true)
     requestDraw,
+    requestAnim,
     // the resource icons the last static render drew: [{item, x, y (km), r (css px)}] (ambient smoke anchors here)
     resourceHits: () => cache.hits.resources || [],
+    // the view of the static render on screen (its vp object: ext/citylife matches what the city layer drew to it)
+    cacheView: () => cache.vp,
     // the city banners the last frame drew: [{x, y, w, h (css px), city}] (the Places overlay keeps its names off them)
     bannerHits: () => hits || [],
+    // how far the canvas of the banners and the overlays from z 100 up is slid since it was drawn (css px; [0, 0]
+    // once drawn again): screen positions an overlay kept from its draw are off by this much while a pan slides it
+    topShift: () => [topAnchor.ox || 0, topAnchor.oy || 0],
+    // is the map moving (a pan, fling, flight or pinch in progress)? Layers may put heavy first-time work off then
+    inMotion: () => lastInMotion,
     invalidate() { cache.key = null; invalidateHighlight(); requestDraw(); },
     registerOverlay(o) {
       if (!o || typeof o.draw !== "function") throw new Error("registerOverlay({id, z, space, draw})");

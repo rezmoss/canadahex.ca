@@ -349,7 +349,7 @@ export function install(app) {
   function tick(now) {
     raf = 0;
     if (!active()) return;
-    if (now - lastTick >= (busy ? 1000 / FPS - 2 : 700)) { lastTick = now; app.requestDraw(); }
+    if (now - lastTick >= (busy ? 1000 / FPS - 2 : 700)) { lastTick = now; (app.requestAnim || app.requestDraw)(); }
     raf = requestAnimationFrame(tick);
   }
   const kick = () => { if (!raf && active()) raf = requestAnimationFrame(tick); };
@@ -357,15 +357,16 @@ export function install(app) {
   reduce.addEventListener?.("change", () => { if (reduce.matches && on) { on = false; towns.forEach((tw) => tw && (tw.agents = [], tw.scene = null)); } });
   app.ui.addMapToggle({
     id: "streets", label: "Street life", icon: "t-trade", default: !reduce.matches,
-    title: "Zoomed in on a city: traffic in its commuting mix, cranes for housing starts, police scenes as often as its crime severity",
+    title: "Zoomed in on a city: traffic on its streets in its commuting mix, people in its parks, canoes on its rivers",
     get: () => on,
     set: (v) => { on = !!v; kick(); app.requestDraw(); },
   });
 
+  app.streetLife = { on: () => on && !reduce.matches }; // ext/citylife follows the same switch
   let shown = []; // towns drawn this frame (for hit testing)
   let view = { x0: 0, x1: 0, y0: 0, y1: 0 };
   app.registerOverlay({
-    id: "streets", z: 61, space: "world", snapshot: false,
+    id: "streets", z: 61, space: "world", snapshot: false, live: true,
     draw(ctx, cam) {
       if (!active()) return;
       kick();
