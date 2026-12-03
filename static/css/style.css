@@ -599,3 +599,137 @@ body.panel-open #lens-area { right: calc(394px + var(--dock-right, 0px)); }
 .wild-card .wc-links a, .wild-card .wc-credit a { color: var(--gold); }
 .wild-card .wc-credit { font-size: 11px; margin-top: 6px; }
 @media (max-width: 700px) { .wild-card { left: 8px; right: 8px; width: auto; bottom: 8px; max-height: 60vh; } .wild-card .wc-photo img { height: 130px; } }
+
+/* ---------- explorers: who is on the map right now (ext/explorers) ---------- */
+/* Desktop: at the bottom between the minimap and the lens dock (the dock moves over by the pill's width, --ex-w).
+   Where the minimap gives way (a docked dashboard on smaller screens, a panel on narrow ones) the pill takes its place. */
+#explorers {
+  --ex-left: 266px;
+  position: fixed; left: calc(var(--ex-left) + var(--dock-left, 0px)); bottom: 12px; z-index: 11;
+  font-family: var(--sans); font-size: 12.5px; color: var(--ink);
+}
+@media (min-width: 701px) {
+  body.has-explorers #lens-area { left: calc(266px + var(--ex-w, 0px) + 10px + var(--dock-left, 0px)); }
+}
+@media (max-width: 1360px) and (min-width: 701px) {
+  body.dock-open #explorers { --ex-left: 12px; }
+  body.dock-open.has-explorers #lens-area { left: calc(12px + var(--ex-w, 0px) + 10px + var(--dock-left, 0px)); }
+}
+@media (max-width: 1000px) and (min-width: 701px) {
+  body.panel-open #explorers { --ex-left: 12px; }
+  body.panel-open.has-explorers #lens-area { left: calc(12px + var(--ex-w, 0px) + 10px + var(--dock-left, 0px)); }
+}
+
+.ex-pill {
+  display: flex; align-items: center; gap: 9px; height: 40px; padding: 0 14px 0 12px; cursor: pointer;
+  border-radius: 20px; white-space: nowrap; text-align: left;
+  background: radial-gradient(120% 140% at 0% 0%, rgba(95,227,138,.10), transparent 55%), linear-gradient(180deg, var(--panel-2), var(--panel));
+  transition: border-color .2s, box-shadow .2s, transform .2s;
+}
+.ex-pill:hover, .ex-open .ex-pill {
+  border-color: var(--gold-bright);
+  box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 10px 28px rgba(0,0,0,.5), 0 0 18px rgba(236,208,142,.18), inset 0 1px 0 rgba(255,235,190,.1);
+}
+.ex-pill:active { transform: translateY(1px); }
+
+/* the live dot: a green light with a ring that breathes out */
+.ex-live { position: relative; display: inline-block; width: 9px; height: 9px; flex: none; }
+.ex-live i { position: absolute; inset: 0; border-radius: 50%; background: #5fe38a; box-shadow: 0 0 6px #5fe38a, inset 0 -1px 1px rgba(0,0,0,.25); }
+.ex-live::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid #5fe38a; opacity: 0; animation: ex-ping 2.2s cubic-bezier(.2,.6,.3,1) infinite; }
+@keyframes ex-ping { 0% { transform: scale(.45); opacity: .85; } 80%, 100% { transform: scale(1.5); opacity: 0; } }
+
+/* flags as coins with a gold rim, overlapping like a stack */
+.ex-flags { display: flex; align-items: center; }
+.ex-flags:empty { display: none; }
+.ex-coin {
+  display: inline-grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 50%; overflow: hidden;
+  background: radial-gradient(circle at 35% 30%, #2c4058, #0f1822); border: 1.5px solid var(--gold);
+  box-shadow: 0 0 0 1.5px rgba(10,16,22,.95), 0 2px 5px rgba(0,0,0,.5);
+  font: 17px/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+}
+.ex-flags .ex-coin + .ex-coin { margin-left: -8px; }
+.ex-flag-cc { font: 700 9px/1 var(--sans); letter-spacing: .04em; color: var(--gold-bright); }
+.ex-flag-none { font-size: 14px; }
+.ex-more { font: 700 10px/1 var(--sans); color: var(--ink); background: #22344a; }
+
+.ex-count { display: flex; align-items: baseline; gap: 5px; font-variant-numeric: tabular-nums; }
+.ex-count b { font: 700 16px var(--serif); color: var(--gold-bright); text-shadow: 0 0 10px rgba(236,208,142,.35); display: inline-block; }
+.ex-label { font: 11px var(--serif); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-dim); }
+.ex-bump { animation: ex-bump .6s cubic-bezier(.3,1.6,.5,1); }
+@keyframes ex-bump { 0% { transform: scale(1); } 35% { transform: scale(1.35); color: #fff3c9; } 100% { transform: scale(1); } }
+
+/* live bubbles, rising above the pill */
+.ex-feed {
+  position: absolute; left: 0; bottom: calc(100% + 8px); display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  width: max-content; max-width: min(380px, calc(100vw - 24px)); pointer-events: none;
+}
+.ex-open .ex-feed { display: none; }
+.ex-toast {
+  position: relative; display: flex; align-items: center; gap: 9px; padding: 5px 14px 5px 5px; border-radius: 18px;
+  max-width: 100%; pointer-events: auto; line-height: 1.35; overflow: hidden;
+  animation: ex-in .55s cubic-bezier(.2,1.25,.4,1) both;
+}
+.ex-toast::before { /* a sweep of light as it lands */
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(100deg, transparent 30%, rgba(255,235,190,.13) 50%, transparent 70%); transform: translateX(-100%);
+  animation: ex-sheen 1.1s .25s ease-out both;
+}
+.ex-toast.ex-click { cursor: pointer; }
+.ex-toast.ex-click:hover, .ex-toast:has(.ex-place:hover) { border-color: var(--gold-bright); }
+.ex-toast.ex-out { animation: ex-out .4s ease-in both; }
+.ex-msg { min-width: 0; }
+.ex-msg b, .ex-name { font-family: var(--serif); font-weight: 700; color: var(--gold-bright); letter-spacing: .02em; }
+.ex-dim { color: var(--ink-dim); }
+@keyframes ex-in { from { opacity: 0; transform: translateY(14px) scale(.94); } to { opacity: 1; transform: none; } }
+@keyframes ex-out { to { opacity: 0; transform: translateX(-18px); } }
+@keyframes ex-sheen { to { transform: translateX(100%); } }
+
+.ex-place {
+  display: inline; padding: 0; border: 0; background: none; cursor: pointer; font: inherit; font-weight: 600; color: var(--ink);
+  text-decoration: underline dotted rgba(201,164,92,.8); text-underline-offset: 3px;
+}
+.ex-place:hover { color: var(--gold-bright); text-decoration-style: solid; }
+.ex-sub { color: var(--ink-dim); font-weight: 400; }
+
+/* the list of everyone on the map */
+.ex-pop {
+  position: absolute; left: 0; bottom: calc(100% + 8px); width: 310px; max-width: calc(100vw - 24px);
+  max-height: min(60vh, 440px); display: flex; flex-direction: column; border-radius: 10px; overflow: hidden;
+  animation: ex-in .3s cubic-bezier(.2,1.2,.4,1) both;
+}
+.ex-head {
+  display: flex; align-items: center; gap: 9px; padding: 11px 14px 9px; border-bottom: 1px solid var(--line);
+  font: 13px var(--serif); letter-spacing: .12em; text-transform: uppercase; color: var(--gold-bright);
+  background: linear-gradient(180deg, rgba(255,235,190,.06), transparent);
+}
+.ex-head b { margin-left: auto; font-size: 15px; letter-spacing: 0; }
+.ex-list { list-style: none; margin: 0; padding: 4px 6px; overflow-y: auto; scrollbar-width: thin; }
+.ex-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 6px; }
+.ex-row:hover { background: rgba(201,164,92,.09); }
+.ex-me { background: rgba(95,227,138,.07); box-shadow: inset 2px 0 0 #5fe38a; }
+.ex-coin.ex-big { width: 30px; height: 30px; font-size: 21px; }
+.ex-who { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.ex-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ex-name em { font: italic 400 11px var(--sans); color: #5fe38a; letter-spacing: 0; margin-left: 2px; }
+.ex-at { font-size: 11.5px; color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ex-ago { font-size: 11px; color: var(--ink-dim); font-variant-numeric: tabular-nums; flex: none; }
+.ex-alone { margin: 4px 14px 2px; font: italic 12.5px var(--serif); color: var(--ink); }
+.ex-note { margin: 0; padding: 8px 14px 10px; border-top: 1px solid rgba(201,164,92,.18); font-size: 10.5px; line-height: 1.4; color: var(--ink-dim); }
+
+/* phones: top right under the bar, the count and flags only; bubbles and the list drop below it */
+@media (max-width: 700px) {
+  #explorers { left: auto; right: 8px; bottom: auto; top: calc(var(--topbar-h) + 8px); }
+  body.panel-open #explorers { display: none; }
+  .ex-pill { height: 34px; padding: 0 11px 0 10px; gap: 7px; }
+  .ex-label { display: none; }
+  .ex-coin { width: 21px; height: 21px; }
+  .ex-coin:not(.ex-more, .ex-flag-cc) { font-size: 15px; }
+  .ex-feed, .ex-pop { left: auto; right: 0; bottom: auto; top: calc(100% + 6px); align-items: flex-end; }
+  .ex-feed { max-width: calc(100vw - 16px); }
+  .ex-toast { font-size: 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ex-live::after, .ex-toast, .ex-toast::before, .ex-toast.ex-out, .ex-pop, .ex-bump { animation: none; }
+  .ex-toast.ex-out { opacity: 0; }
+}

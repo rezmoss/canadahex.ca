@@ -1,0 +1,24 @@
+# The "exploring now" presence service (static/js/ext/explorers/). Deploy: cd workers/presence && npx wrangler deploy
+# It answers on canadahex.ca/api/presence (the zone must be on Cloudflare, as it is for the Pages site); the rest of
+# the site is still served by Cloudflare Pages. Local: npx wrangler dev, then open the site with
+# ?presence=http://localhost:8787/api/presence
+name = "canadahex-presence"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = false
+
+routes = [
+  { pattern = "canadahex.ca/api/presence", zone_name = "canadahex.ca" },
+]
+
+[vars]
+ALLOWED_ORIGINS = "http://localhost:1313,http://127.0.0.1:1313,http://127.0.0.1:8765"
+
+[[durable_objects.bindings]]
+name = "PRESENCE"
+class_name = "Presence"
+
+# Free-plan Durable Objects must be SQLite-backed; this one keeps everything in memory and never writes.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Presence"]

@@ -13,3 +13,5 @@ public/
 resources/
 .hugo_build.lock
 .pytest_cache/
+.wrangler/
+node_modules/
